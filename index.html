@@ -1,0 +1,535 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f5c4d">
+<title>E-NKONI Cane</title>
+<style>
+  :root {
+    --bg: #f4f6f5; --card: #ffffff; --ink: #14201d; --soft: #52615c; --rule: #dde4e1;
+    --brand: #0f5c4d; --brand-ink: #ffffff; --brand-soft: #e3f0ec;
+    --ok: #17803d; --ok-soft: #e4f4e9; --warn: #a15c00; --warn-soft: #fdf1df;
+    --bad: #b3261e; --bad-soft: #fbe6e4; --off: #6b7773; --off-soft: #eceff0;
+    --radius: 16px; color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f1514; --card: #18201f; --ink: #e8efec; --soft: #a3b2ad; --rule: #2a3533;
+      --brand: #4fc3a1; --brand-ink: #062a22; --brand-soft: #173a32;
+      --ok: #5fd38a; --ok-soft: #173826; --warn: #f0b45a; --warn-soft: #3a2c14;
+      --bad: #ff8a80; --bad-soft: #3d1c1a; --off: #8e9b97; --off-soft: #232c2a; color-scheme: dark;
+    }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 17px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    padding: max(12px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px))
+             max(32px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
+  }
+  main { max-width: 560px; margin: 0 auto; display: grid; gap: 16px; }
+  header { display: flex; align-items: center; gap: 12px; padding: 8px 2px; }
+  header .logo { width: 44px; height: 44px; border-radius: 12px; background: var(--brand); color: var(--brand-ink);
+    display: grid; place-items: center; font-weight: 800; font-size: 20px; flex: none; }
+  header h1 { font-size: 22px; margin: 0; line-height: 1.1; }
+  header p { margin: 2px 0 0; color: var(--soft); font-size: 15px; }
+  .card { background: var(--card); border: 1px solid var(--rule); border-radius: var(--radius); padding: 18px; }
+  .card h2 { font-size: 18px; margin: 0 0 12px; display: flex; align-items: center; gap: 8px; }
+  button { font: inherit; cursor: pointer; border-radius: 12px; border: 1px solid var(--rule);
+    background: var(--card); color: var(--ink); padding: 12px 14px; min-height: 48px; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  button:focus-visible, select:focus-visible, input:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
+  .primary { background: var(--brand); color: var(--brand-ink); border-color: var(--brand); font-weight: 700; width: 100%; font-size: 18px; min-height: 56px; }
+  .danger { color: var(--bad); }
+  .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .actions button { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 14px 8px; font-weight: 600; }
+  .actions .ico { font-size: 26px; line-height: 1; }
+  .actions .sub { font-weight: 400; font-size: 13px; color: var(--soft); }
+  .status { display: flex; gap: 14px; align-items: center; }
+  .dot { width: 18px; height: 18px; border-radius: 50%; background: var(--off); flex: none; box-shadow: 0 0 0 6px var(--off-soft); }
+  .status[data-tone="ok"] .dot { background: var(--ok); box-shadow: 0 0 0 6px var(--ok-soft); }
+  .status[data-tone="warn"] .dot { background: var(--warn); box-shadow: 0 0 0 6px var(--warn-soft); }
+  .status[data-tone="bad"] .dot { background: var(--bad); box-shadow: 0 0 0 6px var(--bad-soft); }
+  .status .big { font-size: 22px; font-weight: 750; }
+  .status .small { color: var(--soft); font-size: 15px; }
+  .now { margin-top: 14px; padding: 12px 14px; border-radius: 12px; background: var(--off-soft); font-weight: 600; }
+  .now[data-tone="warn"] { background: var(--warn-soft); color: var(--warn); }
+  .now[data-tone="bad"] { background: var(--bad-soft); color: var(--bad); }
+  .now[data-tone="ok"] { background: var(--ok-soft); color: var(--ok); }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-top: 1px solid var(--rule); flex-wrap: wrap; }
+  .row:first-of-type { border-top: 0; padding-top: 0; }
+  .row .label { display: flex; align-items: center; gap: 6px; font-weight: 600; }
+  .row select { font: inherit; padding: 10px; border-radius: 10px; border: 1px solid var(--rule); background: var(--card); color: var(--ink); min-height: 44px; }
+  .switch { position: relative; width: 56px; height: 32px; flex: none; }
+  .switch input { opacity: 0; width: 100%; height: 100%; position: absolute; margin: 0; cursor: pointer; z-index: 1; }
+  .switch span { position: absolute; inset: 0; border-radius: 99px; background: var(--off-soft); border: 1px solid var(--rule); transition: background .15s; }
+  .switch span::after { content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: var(--off); transition: transform .15s, background .15s; }
+  .switch input:checked + span { background: var(--brand); border-color: var(--brand); }
+  .switch input:checked + span::after { transform: translateX(24px); background: var(--brand-ink); }
+  .switch input:focus-visible + span { outline: 3px solid var(--brand); outline-offset: 2px; }
+  .switch input:disabled + span { opacity: .45; }
+  .vol { display: flex; align-items: center; gap: 10px; width: 100%; }
+  .vol input { flex: 1; accent-color: var(--brand); height: 32px; }
+  .vol output { min-width: 2.5ch; text-align: right; font-weight: 700; }
+  .info { width: 26px; height: 26px; min-height: 26px; padding: 0; border-radius: 50%; font-size: 14px; font-weight: 800;
+    font-style: italic; font-family: Georgia, serif; color: var(--brand); border: 1.5px solid var(--brand); background: transparent; flex: none; }
+  .info[aria-expanded="true"] { background: var(--brand); color: var(--brand-ink); }
+  .tip { margin: 8px 0 0; padding: 10px 12px; border-radius: 10px; background: var(--brand-soft); font-size: 15px; width: 100%; }
+  .gest { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+  .gest li { display: grid; grid-template-columns: 112px 1fr; gap: 10px; align-items: start; }
+  .gest b { background: var(--brand-soft); border-radius: 8px; padding: 4px 8px; font-size: 14px; text-align: center; }
+  .feed { list-style: none; margin: 0; padding: 0; }
+  .feed li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--rule); }
+  .feed li:first-child { border-top: 0; }
+  .feed .when { color: var(--soft); font-size: 14px; white-space: nowrap; }
+  .msg { padding: 12px 14px; border-radius: 12px; font-weight: 600; background: var(--ok-soft); color: var(--ok); }
+  .msg.bad { background: var(--bad-soft); color: var(--bad); }
+  .note { color: var(--soft); font-size: 15px; margin: 8px 0 0; }
+  .pass { display: flex; gap: 8px; width: 100%; }
+  .pass input { flex: 1; min-width: 0; font: inherit; font-size: 20px; letter-spacing: .25em; padding: 10px 12px; border-radius: 10px;
+    border: 1px solid var(--rule); background: var(--card); color: var(--ink); }
+  .stack { display: grid; gap: 10px; }
+  .stack button { width: 100%; text-align: left; }
+  details summary { cursor: pointer; font-weight: 700; font-size: 18px; list-style: none; display: flex; justify-content: space-between; }
+  details summary::-webkit-details-marker { display: none; }
+  details summary::after { content: "＋"; color: var(--brand); }
+  details[open] summary::after { content: "－"; }
+  details[open] summary { margin-bottom: 12px; }
+  footer { text-align: center; color: var(--soft); font-size: 13px; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="logo" aria-hidden="true">E</div>
+    <div>
+      <h1>E-NKONI Cane</h1>
+      <p id="sub">Not connected</p>
+    </div>
+  </header>
+
+  <div id="msg" class="msg" role="status" aria-live="polite" hidden></div>
+
+  <section class="card" id="connectCard">
+    <button class="primary" id="connect">Connect to my Cane</button>
+    <p class="note" id="connectNote">Switch the Cane on and keep it near this phone. When the list opens, choose <b>E_NKONI</b>.</p>
+  </section>
+
+  <section class="card" aria-labelledby="hStatus">
+    <h2 id="hStatus">My Cane
+      <button class="info" aria-expanded="false" data-tip="tipStatus" aria-label="About the status">i</button></h2>
+    <p class="tip" id="tipStatus" hidden><b>Ready</b>: everything works. <b>Close range only</b>: the Cane still warns about things right in front of the tip, but not further away. <b>Needs attention</b>: a sensor is not working; restart the Cane, and contact support if it stays.</p>
+    <div class="status" id="status" data-tone="off" aria-live="polite">
+      <div class="dot" aria-hidden="true"></div>
+      <div><div class="big" id="statusBig">Not connected</div><div class="small" id="statusSmall">Connect to see how the Cane is doing.</div></div>
+    </div>
+    <div class="now" id="now" data-tone="off" aria-live="polite">—</div>
+  </section>
+
+  <section class="card" aria-labelledby="hActions">
+    <h2 id="hActions">Quick actions
+      <button class="info" aria-expanded="false" data-tip="tipActions" aria-label="About quick actions">i</button></h2>
+    <p class="tip" id="tipActions" hidden><b>Find my Cane</b> makes it sound and flash for a few seconds so you can locate it. <b>What's ahead?</b> asks the Cane to tell you about anything in front of it. <b>Check my Cane</b> plays its status sound. <b>Pause alerts</b> silences normal warnings for a short time; serious dangers are never silenced.</p>
+    <div class="actions">
+      <button data-cmd="find" disabled><span class="ico" aria-hidden="true">🔔</span>Find my Cane<span class="sub">Sound and lights</span></button>
+      <button data-cmd="ahead" disabled><span class="ico" aria-hidden="true">👁</span>What's ahead?<span class="sub">Cane tells you</span></button>
+      <button data-cmd="selftest" disabled><span class="ico" aria-hidden="true">✓</span>Check my Cane<span class="sub">Plays its status</span></button>
+      <button id="muteBtn" disabled><span class="ico" aria-hidden="true">🔕</span><span id="muteText">Pause alerts</span><span class="sub" id="muteSub">For a short time</span></button>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="hButton">
+    <h2 id="hButton">Using the Cane's button
+      <button class="info" aria-expanded="false" data-tip="tipButton" aria-label="About the button">i</button></h2>
+    <p class="tip" id="tipButton" hidden>The button is on the handle. You can do all of this without the phone. Each action gives its own sound so you know it worked.</p>
+    <ul class="gest">
+      <li><b>Press once</b><span>Pause alerts, or turn them back on.</span></li>
+      <li><b>Press twice</b><span>“What's ahead?” The Cane tells you about anything in front of it.</span></li>
+      <li><b>Hold 2 s</b><span>Hear the Cane's status (ready, close range only, or needs attention).</span></li>
+      <li><b>Hold 5 s</b><span>Allow a new phone to connect for 2 minutes. You hear four rising notes.</span></li>
+    </ul>
+  </section>
+
+  <section class="card" aria-labelledby="hSettings">
+    <h2 id="hSettings">Settings</h2>
+    <div class="row">
+      <span class="label">Sound alerts <button class="info" aria-expanded="false" data-tip="tipSound" aria-label="About sound alerts">i</button></span>
+      <label class="switch"><input type="checkbox" data-set="sound" disabled aria-label="Sound alerts"><span></span></label>
+      <p class="tip" id="tipSound" hidden>Warnings play in the earphones plugged into the Cane. Bluetooth headphones cannot be used.</p>
+    </div>
+    <div class="row">
+      <span class="label">Spoken alerts <button class="info" aria-expanded="false" data-tip="tipVoice" aria-label="About spoken alerts">i</button></span>
+      <label class="switch"><input type="checkbox" data-set="voice" disabled aria-label="Spoken alerts"><span></span></label>
+      <p class="tip" id="tipVoice" hidden>The Cane says words such as “Obstacle ahead” or “Step down” instead of only beeping. Turn it off if you prefer beeps.</p>
+    </div>
+    <div class="row">
+      <span class="label">Volume <button class="info" aria-expanded="false" data-tip="tipVol" aria-label="About volume">i</button></span>
+      <div class="vol"><span aria-hidden="true">🔈</span><input type="range" id="vol" min="1" max="10" step="1" disabled aria-label="Volume, 1 to 10"><span aria-hidden="true">🔊</span><output id="volOut">–</output></div>
+      <p class="tip" id="tipVol" hidden>How loud the earphones are. After you let go of the slider, the Cane plays a short sound at the new level.</p>
+    </div>
+    <div class="row">
+      <span class="label">Vibration <button class="info" aria-expanded="false" data-tip="tipVib" aria-label="About vibration">i</button></span>
+      <label class="switch"><input type="checkbox" data-set="vib" disabled aria-label="Vibration"><span></span></label>
+      <p class="tip" id="tipVib" hidden>The handle vibrates with each warning, so you can feel alerts without earphones.</p>
+    </div>
+    <div class="row">
+      <span class="label">Lights <button class="info" aria-expanded="false" data-tip="tipLeds" aria-label="About lights">i</button></span>
+      <label class="switch"><input type="checkbox" data-set="leds" disabled aria-label="Lights"><span></span></label>
+      <p class="tip" id="tipLeds" hidden>Small lights on the Cane help people around you see it, and blink when it warns.</p>
+    </div>
+    <div class="row">
+      <span class="label">Fall alert <button class="info" aria-expanded="false" data-tip="tipFall" aria-label="About fall alert">i</button></span>
+      <label class="switch"><input type="checkbox" data-set="fall" disabled aria-label="Fall alert"><span></span></label>
+      <p class="tip" id="tipFall" hidden>If the Cane is dropped or falls over, it sounds so you can find it quickly.</p>
+    </div>
+    <div class="row">
+      <span class="label">Near-object warning <button class="info" aria-expanded="false" data-tip="tipNear" aria-label="About near-object warning">i</button></span>
+      <select id="near" disabled aria-label="Near-object warning">
+        <option value="high">Early</option><option value="normal">Normal</option><option value="low">Late</option><option value="custom" hidden>Custom</option>
+      </select>
+      <p class="tip" id="tipNear" hidden>How soon the Cane warns about something right in front of its tip. <b>Early</b> warns sooner but may react to small things; <b>Late</b> warns only when it is very close.</p>
+    </div>
+    <div class="row">
+      <span class="label">Distance ahead <button class="info" aria-expanded="false" data-tip="tipFar" aria-label="About distance ahead">i</button></span>
+      <select id="far" disabled aria-label="Distance ahead">
+        <option value="600">60 cm</option><option value="1000">1 metre</option><option value="1500">1.5 metres</option><option value="2000">2 metres</option><option value="custom" hidden>Custom</option>
+      </select>
+      <p class="tip" id="tipFar" hidden>How far ahead the Cane looks for obstacles such as walls, poles or people. Works when the status says <b>Ready</b>.</p>
+    </div>
+    <div class="row">
+      <span class="label">Pause length <button class="info" aria-expanded="false" data-tip="tipPause" aria-label="About pause length">i</button></span>
+      <select id="pause" disabled aria-label="Pause length">
+        <option value="5">5 seconds</option><option value="10">10 seconds</option><option value="30">30 seconds</option><option value="60">1 minute</option><option value="120">2 minutes</option><option value="custom" hidden>Custom</option>
+      </select>
+      <p class="tip" id="tipPause" hidden>How long alerts stay paused after one press of the button or “Pause alerts” here.</p>
+    </div>
+    <p class="note" id="setNote">Changes are saved on the Cane right away.</p>
+  </section>
+
+  <section class="card" aria-labelledby="hActivity">
+    <h2 id="hActivity">Recent activity
+      <button class="info" aria-expanded="false" data-tip="tipAct" aria-label="About recent activity">i</button></h2>
+    <p class="tip" id="tipAct" hidden>What the Cane noticed recently, newest first. It is cleared when the Cane is switched off.</p>
+    <ul class="feed" id="feed"><li><span>Connect to see recent activity.</span></li></ul>
+  </section>
+
+  <section class="card">
+    <details>
+      <summary>Phones and passkey</summary>
+      <p id="secState" class="note" style="margin-top:0">Connect to see which phones may use the Cane.</p>
+      <div class="stack">
+        <div>
+          <div class="row" style="border:0;padding:0">
+            <span class="label">How pairing works <button class="info" aria-expanded="false" data-tip="tipPair" aria-label="About pairing">i</button></span>
+          </div>
+          <p class="tip" id="tipPair" hidden>Only phones you have paired can change the Cane. To pair a new phone: hold the Cane's button for 5 seconds (four rising notes), then connect here and tap any action. Android asks for the <b>passkey</b>: type it to finish. A brand-new Cane uses <b>123456</b>; change it below. The “Pair” button in Chrome's device list only connects; it is not the passkey step.</p>
+        </div>
+        <button id="allow" disabled>Allow a new phone for 2 minutes</button>
+        <div>
+          <div class="row" style="border:0;padding:0 0 6px">
+            <span class="label">New passkey <button class="info" aria-expanded="false" data-tip="tipPass" aria-label="About the passkey">i</button></span>
+          </div>
+          <p class="tip" id="tipPass" hidden>6 digits that a new phone must type to pair. Write it down: the Cane never shows it. Phones already paired keep working.</p>
+          <div class="pass"><input id="passkey" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off" placeholder="••••••" aria-label="New 6-digit passkey"><button id="setPass" disabled>Save</button></div>
+        </div>
+        <button id="forget" class="danger" disabled>Remove all paired phones…</button>
+        <p class="note" id="forgetConfirm" hidden>This phone will also be removed and disconnected. <button id="forgetYes" class="danger">Yes, remove all</button> <button id="forgetNo">Cancel</button></p>
+      </div>
+    </details>
+  </section>
+
+  <footer id="foot">E-NKONI smart white cane</footer>
+</main>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const SERVICE = "0f6d0001-1f2e-4a3b-9c5d-6e7f8091a2b3";
+const U = (n) => `0f6d000${n}-1f2e-4a3b-9c5d-6e7f8091a2b3`;
+const CHAR = { state: U(8), control: U(9), events: U("a") };
+const enc = new TextEncoder(), dec = new TextDecoder();
+/* Near-object presets: [alert level, clear level]; clear must stay below alert. */
+const NEAR = { high: [220, 150], normal: [300, 170], low: [450, 220] };
+let device = null, chars = {}, timer = null, tick = 0, busy = false, last = {}, msgTimer = null;
+
+/* ---------- (i) explanations ---------- */
+document.querySelectorAll(".info").forEach((b) => b.addEventListener("click", () => {
+  const t = $(b.dataset.tip), open = t.hidden;
+  t.hidden = !open; b.setAttribute("aria-expanded", String(open));
+}));
+
+function say(text, bad = false, keep = false) {
+  const m = $("msg");
+  clearTimeout(msgTimer);
+  m.hidden = !text; m.textContent = text || ""; m.className = "msg" + (bad ? " bad" : "");
+  if (text && !keep) msgTimer = setTimeout(() => (m.hidden = true), bad ? 9000 : 4000);
+}
+
+/* A refused change almost always means this phone is not paired yet. */
+function friendly(e) {
+  const m = String(e && e.message || e);
+  if (/authenticat|encrypt|insufficient|security|not paired|GATT operation failed|NotAllowed|NotSupported/i.test(m))
+    return "This phone is not paired with the Cane yet. Hold the Cane's button for 5 seconds, then try again and type the passkey when Android asks.";
+  if (/disconnect|not connected/i.test(m)) return "The Cane is not connected. Tap “Connect to my Cane”.";
+  return "That did not work. Please try again.";
+}
+
+/* ---------- Bluetooth ---------- */
+if (!navigator.bluetooth || !window.isSecureContext) {
+  $("connect").disabled = true;
+  $("connectNote").textContent = "This browser cannot connect to the Cane. On Android, open this page in Google Chrome.";
+}
+
+let queue = Promise.resolve();
+function gatt(fn) { const p = queue.then(fn, fn); queue = p.catch(() => {}); return p; }
+async function readJson(k) { return chars[k] ? JSON.parse(dec.decode(await gatt(() => chars[k].readValue()))) : null; }
+
+async function connect() {
+  try {
+    say("");
+    device = await navigator.bluetooth.requestDevice({ filters: [{ namePrefix: "E_NKONI" }], optionalServices: [SERVICE] });
+    device.addEventListener("gattserverdisconnected", onDisconnected);
+    $("sub").textContent = "Connecting…";
+    const svc = await (await device.gatt.connect()).getPrimaryService(SERVICE);
+    chars = {};
+    for (const [k, u] of Object.entries(CHAR)) { try { chars[k] = await svc.getCharacteristic(u); } catch { /* missing */ } }
+    if (!chars.state || !chars.control) throw new Error("This Cane needs a software update before it can use this app.");
+    $("sub").textContent = "Connected";
+    $("connect").textContent = "Disconnect";
+    $("connectNote").hidden = true;
+    enable(true);
+    last = {}; tick = 0; poll(); timer = setInterval(poll, 1000);
+  } catch (e) {
+    $("sub").textContent = "Not connected";
+    if (e.name !== "NotFoundError") say(/update/.test(e.message) ? e.message : "Could not connect. Make sure the Cane is on and close by, then try again.", true);
+  }
+}
+function onDisconnected() {
+  clearInterval(timer); timer = null;
+  enable(false);
+  $("sub").textContent = "Not connected";
+  $("connect").textContent = "Connect to my Cane";
+  $("connectNote").hidden = false;
+  setStatus("off", "Not connected", "Connect to see how the Cane is doing.");
+  setNow("off", "—");
+}
+function enable(on) {
+  document.querySelectorAll("[data-cmd], #muteBtn, #allow, #setPass, #forget, [data-set], #vol, #near, #far, #pause")
+    .forEach((el) => (el.disabled = !on));
+}
+$("connect").addEventListener("click", () => (device && device.gatt.connected) ? device.gatt.disconnect() : connect());
+
+async function poll() {
+  if (busy || !device || !device.gatt.connected) return;
+  busy = true;
+  try {
+    last.state = await readJson("state");
+    if (tick % 4 === 0) last.control = await readJson("control");
+    if (tick % 4 === 2) last.events = await readJson("events");
+    tick++;
+    render();
+  } catch { /* the next poll retries */ }
+  finally { busy = false; }
+}
+
+/* Send a command and wait until the Cane has carried it out. Returns 0 on success. */
+async function command(text) {
+  if (!device || !device.gatt.connected) throw new Error("not connected");
+  busy = true;
+  try {
+    const before = (await readJson("control")).seq;
+    for (let i = 0; ; i++) {
+      try { await gatt(() => chars.control.writeValueWithResponse(enc.encode(text))); break; }
+      catch (e) { if (i >= 10 || /authenticat|encrypt|insufficient|security/i.test(e.message)) throw e; await sleep(150); }
+    }
+    for (let i = 0; i < 25; i++) {
+      await sleep(120);
+      const c = await readJson("control");
+      if (c.seq !== before) { last.control = c; render(); return c.result; }
+    }
+    throw new Error("timeout");
+  } finally { busy = false; }
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/* ---------- what the Cane is doing ---------- */
+function setStatus(tone, big, small) { $("status").dataset.tone = tone; $("statusBig").textContent = big; $("statusSmall").textContent = small; }
+function setNow(tone, text) { $("now").dataset.tone = tone; $("now").textContent = text; }
+const MODES = {
+  starting: ["off", "Getting ready…", "The Cane is checking itself. This takes a few seconds."],
+  ready: ["ok", "Ready", "Everything is working."],
+  limited: ["warn", "Close range only", "Warns about things right in front of the tip. Tap (i) for more."],
+  fault: ["bad", "Needs attention", "A sensor is not working. Switch the Cane off and on again."],
+};
+const ALERTS = {
+  none: ["ok", "Path clear"],
+  obstacle: ["warn", "Something is in front of the Cane"],
+  critical: ["bad", "Very close obstacle or a step down"],
+  fall: ["bad", "The Cane fell"],
+  fault: ["bad", "A sensor stopped working"],
+  battery: ["warn", "Battery is low. Please charge the Cane"],
+  status: ["ok", "Playing its status"],
+};
+
+function render() {
+  const s = last.state, c = last.control;
+  if (s) {
+    const [tone, big, small] = MODES[s.mode] || ["off", "Connected", ""];
+    setStatus(tone, big, small);
+    let [aTone, aText] = ALERTS[s.alert] || ALERTS.none;
+    if (s.motion && s.motion.lying && s.alert === "none") { aTone = "off"; aText = "Lying down"; }
+    if (s.mute_ms) aText += ` · alerts paused for ${Math.ceil(s.mute_ms / 1000)} s`;
+    setNow(aTone, aText);
+    $("muteText").textContent = s.mute_ms ? "Resume alerts" : "Pause alerts";
+    $("muteSub").textContent = s.mute_ms ? `Paused, ${Math.ceil(s.mute_ms / 1000)} s left` : "For a short time";
+  }
+  if (c) renderSettings(c);
+  if (last.events && s) renderFeed(last.events, s.up_ms);
+}
+
+/* ---------- settings ---------- */
+let editing = 0; /* ms timestamp: ignore the Cane's view briefly after a change */
+function pick(sel, value) {
+  const opt = [...sel.options].find((o) => o.value === String(value));
+  sel.value = opt ? opt.value : "custom";
+  sel.querySelector('option[value="custom"]').hidden = !!opt;
+}
+function renderSettings(c) {
+  if (c.fw) $("foot").textContent = `E-NKONI smart white cane · software ${String(c.fw).split("+")[0]}`;
+  renderSecurity(c);
+  if (Date.now() - editing < 2500) return;
+  document.querySelectorAll("[data-set]").forEach((el) => {
+    const k = el.dataset.set;
+    el.closest(".row").hidden = c[k] === undefined;
+    el.checked = !!c[k];
+  });
+  if (c.sound_db !== undefined) { const lv = Math.max(1, Math.min(10, Math.round(10 + c.sound_db / 4))); $("vol").value = lv; $("volOut").textContent = lv; }
+  const near = Object.entries(NEAR).find(([, [on, off]]) => on === c.prox_on && off === c.prox_off);
+  pick($("near"), near ? near[0] : "custom");
+  pick($("far"), c.tof_mm);
+  pick($("pause"), c.mute_s);
+}
+async function change(cmds, done) {
+  editing = Date.now();
+  $("setNote").textContent = "Saving…";
+  try {
+    for (const cmd of cmds) {
+      const r = await command(cmd);
+      if (r) { $("setNote").textContent = "That setting could not be saved."; return; }
+    }
+    $("setNote").textContent = done || "Saved on the Cane.";
+  } catch (e) {
+    $("setNote").textContent = "Not saved.";
+    say(friendly(e), true);
+  } finally { editing = Date.now(); }
+}
+document.querySelectorAll("[data-set]").forEach((el) => el.addEventListener("change", () =>
+  change([`set ${el.dataset.set} ${el.checked ? 1 : 0}`])));
+$("vol").addEventListener("input", () => ($("volOut").textContent = $("vol").value));
+$("vol").addEventListener("change", () => change([`set sound_db ${($("vol").value - 10) * 4}`, "ahead"], "Saved. You should hear the new volume."));
+$("near").addEventListener("change", () => {
+  const [on, off] = NEAR[$("near").value];
+  const c = last.control || {};
+  /* Keep "clear" below "alert" at every step. */
+  change(on > (c.prox_on || 0) ? [`set prox_on ${on}`, `set prox_off ${off}`] : [`set prox_off ${off}`, `set prox_on ${on}`]);
+});
+$("far").addEventListener("change", () => {
+  const mm = Number($("far").value), c = last.control || {};
+  const cmds = [];
+  if ((c.crit_mm || 0) >= mm) cmds.push(`set crit_mm ${Math.round(mm * 0.4)}`);
+  cmds.push(`set tof_mm ${mm}`);
+  change(cmds);
+});
+$("pause").addEventListener("change", () => change([`set mute_s ${$("pause").value}`]));
+
+/* ---------- quick actions ---------- */
+const DONE = { find: "Your Cane is sounding and flashing.", ahead: "Listen to the Cane.", selftest: "Listen to the Cane." };
+document.querySelectorAll("[data-cmd]").forEach((b) => b.addEventListener("click", async () => {
+  b.disabled = true;
+  try { const r = await command(b.dataset.cmd); say(r ? "The Cane could not do that right now." : DONE[b.dataset.cmd], !!r); }
+  catch (e) { say(friendly(e), true); }
+  finally { b.disabled = !(device && device.gatt.connected); }
+}));
+$("muteBtn").addEventListener("click", async () => {
+  const paused = last.state && last.state.mute_ms;
+  try { const r = await command(paused ? "unmute" : "mute"); if (r) say("The Cane could not do that right now.", true); }
+  catch (e) { say(friendly(e), true); }
+});
+
+/* ---------- recent activity (friendly events only) ---------- */
+const FEED = {
+  boot: () => "Cane switched on",
+  ready: () => "Cane ready",
+  limited: () => "Working at close range only",
+  fault: () => "A sensor stopped working",
+  recovered: () => "Sensors working again",
+  near: () => "Something close in front",
+  forward: () => "Obstacle ahead",
+  drop: () => "Step down ahead",
+  fall: () => "The Cane fell",
+  fellover: () => "The Cane fell over",
+  mute: (v) => v ? "Alerts paused" : "Alerts resumed",
+  ahead: () => "Asked “What's ahead?”",
+  status: () => "Asked for status",
+  find: () => "Find my Cane",
+  battery: () => "Battery low",
+  lying: () => "Put down",
+  pickup: () => "Picked up",
+  pairing: () => "New phone allowed for 2 minutes",
+  paired: () => "A phone was paired",
+  pairrefused: () => "A phone tried to pair without permission",
+  pairfailed: () => "Pairing failed (wrong passkey?)",
+};
+function ago(ms) {
+  const s = Math.max(0, Math.round(ms / 1000));
+  if (s < 10) return "just now";
+  if (s < 60) return `${s} s ago`;
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+  return `${Math.floor(s / 3600)} h ago`;
+}
+let feedKey = "";
+function renderFeed(ev, upMs) {
+  const items = ev.ev.filter(([, code]) => FEED[code]).slice(-8).reverse();
+  const key = `${ev.total}:${Math.floor(upMs / 10000)}`;
+  if (key === feedKey) return;
+  feedKey = key;
+  $("feed").innerHTML = items.length
+    ? items.map(([ms, code, v]) => `<li><span>${FEED[code](v)}</span><span class="when">${ago(upMs - ms)}</span></li>`).join("")
+    : "<li><span>Nothing yet.</span></li>";
+}
+
+/* ---------- phones and passkey ---------- */
+function renderSecurity(c) {
+  if (c.paired === undefined) return;
+  const n = c.paired;
+  const phones = n === 1 ? "1 phone is paired" : `${n} phones are paired`;
+  $("secState").textContent = c.pair_s < 0 ? "No phone is paired yet. The first phone to pair with the passkey becomes the owner's phone." :
+    c.pair_s > 0 ? `${phones}. A new phone may pair for ${c.pair_s} more seconds.` : `${phones}.`;
+}
+$("allow").addEventListener("click", async () => {
+  try { const r = await command("pairing"); say(r ? "Could not allow a new phone." : "A new phone may pair for the next 2 minutes.", !!r); }
+  catch (e) { say(friendly(e), true); }
+});
+$("setPass").addEventListener("click", async () => {
+  const v = $("passkey").value.trim();
+  if (!/^\d{6}$/.test(v)) { say("The passkey must be exactly 6 digits.", true); return; }
+  try { const r = await command(`passkey ${v}`); say(r ? "The passkey was not changed." : "Passkey saved. Use it when you pair a new phone.", !!r); if (!r) $("passkey").value = ""; }
+  catch (e) { say(friendly(e), true); }
+});
+$("forget").addEventListener("click", () => ($("forgetConfirm").hidden = false));
+$("forgetNo").addEventListener("click", () => ($("forgetConfirm").hidden = true));
+$("forgetYes").addEventListener("click", async () => {
+  $("forgetConfirm").hidden = true;
+  try { await command("forget"); }
+  catch (e) {
+    /* Success disconnects this phone; a refusal leaves it connected. */
+    if (device && device.gatt.connected) { say(friendly(e), true); return; }
+  }
+  say("All phones were removed. Connect again and type the passkey to pair.", false, true);
+});
+</script>
+</body>
+</html>
