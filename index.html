@@ -482,6 +482,8 @@ const FEED = {
   paired: () => "A phone was paired",
   pairrefused: () => "A phone tried to pair without permission",
   pairfailed: () => "Pairing failed (wrong passkey?)",
+  beacon: () => "A beacon is nearby",
+  beaconlost: () => "Left the beacon's area",
 };
 function ago(ms) {
   const s = Math.max(0, Math.round(ms / 1000));

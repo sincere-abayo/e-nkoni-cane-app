@@ -1,0 +1,972 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Cane Console</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+  /* Layout: a status band (mode + current alert) over a two-column console:
+   * live hazards and health on the left, actions, settings and log on the right. */
+  :root {
+    --paper: #f3f4f1;
+    --panel: #ffffff;
+    --ink: #121a21;
+    --muted: #56616b;
+    --rule: #d8dcd6;
+    --accent: #0f5e66;
+    --accent-ink: #ffffff;
+    --ok: #1c6b3c; --ok-bg: #e2f1e7;
+    --warn: #8a5300; --warn-bg: #fbeed8;
+    --bad: #b02a1b; --bad-bg: #fbe4e0;
+    --off: #6f7a83; --off-bg: #eceeea;
+    --sans: "Atkinson Hyperlegible", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --paper: #0f1418; --panel: #172026; --ink: #e6ebee; --muted: #9aa6ae; --rule: #2a353d;
+      --accent: #5cc0c7; --accent-ink: #062226;
+      --ok: #6fd39a; --ok-bg: #163324; --warn: #f2b85b; --warn-bg: #3b2c12;
+      --bad: #ff9080; --bad-bg: #3d1d18; --off: #8b979f; --off-bg: #222c33;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --paper: #0f1418; --panel: #172026; --ink: #e6ebee; --muted: #9aa6ae; --rule: #2a353d;
+    --accent: #5cc0c7; --accent-ink: #062226;
+    --ok: #6fd39a; --ok-bg: #163324; --warn: #f2b85b; --warn-bg: #3b2c12;
+    --bad: #ff9080; --bad-bg: #3d1d18; --off: #8b979f; --off-bg: #222c33;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: var(--paper); color: var(--ink); font: 17px/1.5 var(--sans);
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    padding-block: 0 48px;
+  }
+  .wrap { max-width: 1240px; margin: 0 auto; display: grid; gap: 20px; }
+  header.top {
+    display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; justify-content: space-between;
+    padding-block: 18px 6px;
+  }
+  .brand { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  .brand h1 { margin: 0; font-size: 1.5rem; letter-spacing: -0.01em; }
+  .brand .sub { color: var(--muted); font-size: .95rem; }
+  .meta { display: flex; flex-wrap: wrap; gap: 6px 18px; font: 500 .8rem/1.4 var(--mono); color: var(--muted); }
+  .meta b { color: var(--ink); font-weight: 600; }
+  button {
+    font: 700 .95rem/1 var(--sans); border-radius: 8px; border: 1.5px solid var(--accent);
+    background: var(--panel); color: var(--accent); padding: 11px 16px; cursor: pointer;
+  }
+  button.primary { background: var(--accent); color: var(--accent-ink); }
+  button.danger { border-color: var(--bad); color: var(--bad); }
+  button:disabled { opacity: .45; cursor: default; }
+  button:focus-visible, input:focus-visible { outline: 3px solid var(--warn); outline-offset: 2px; }
+
+  /* Status band: the one place that carries strong colour. */
+  .band {
+    border-radius: 14px; padding: 22px 24px; display: grid; gap: 14px;
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); align-items: center;
+    background: var(--panel); border: 1px solid var(--rule); border-left: 10px solid var(--off);
+  }
+  .band[data-mode="ready"] { border-left-color: var(--ok); }
+  .band[data-mode="limited"] { border-left-color: var(--warn); }
+  .band[data-mode="fault"] { border-left-color: var(--bad); }
+  .band .label { font: 600 .75rem/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .band .mode { font-size: 2.3rem; font-weight: 700; line-height: 1.1; margin-top: 6px; text-wrap: balance; }
+  .band .explain { color: var(--muted); margin-top: 6px; max-width: 60ch; }
+  .alert-box { border-radius: 10px; padding: 16px 18px; background: var(--off-bg); }
+  .alert-box .what { font-size: 1.6rem; font-weight: 700; line-height: 1.2; margin-top: 6px; }
+  .alert-box .detail { color: var(--muted); margin-top: 4px; font-size: .95rem; }
+  .alert-box[data-level="none"] .what { color: var(--ok); }
+  .alert-box[data-level="obstacle"], .alert-box[data-level="fall"] { background: var(--warn-bg); }
+  .alert-box[data-level="obstacle"] .what, .alert-box[data-level="fall"] .what { color: var(--warn); }
+  .alert-box[data-level="critical"], .alert-box[data-level="fault"] { background: var(--bad-bg); }
+  .alert-box[data-level="critical"] .what, .alert-box[data-level="fault"] .what { color: var(--bad); }
+
+  .cols { display: grid; gap: 20px; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); align-items: start; }
+  .stack { display: grid; gap: 20px; }
+  section.panel { background: var(--panel); border: 1px solid var(--rule); border-radius: 12px; padding: 18px 20px; display: grid; gap: 12px; }
+  section.panel h2 { margin: 0; font-size: 1.05rem; display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+  section.panel h2 small { font: 500 .78rem/1 var(--mono); color: var(--muted); }
+  .note { color: var(--muted); font-size: .88rem; margin: 0; max-width: 70ch; }
+
+  .hazards { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+  .hz { border: 1px solid var(--rule); border-radius: 10px; padding: 12px 14px; display: grid; gap: 4px; align-content: start; }
+  .hz .name { font: 600 .74rem/1.2 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  .hz .value { font-size: 1.5rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .hz .sub { color: var(--muted); font-size: .85rem; }
+  .hz canvas { width: 100%; height: 56px; display: block; margin-top: 4px; }
+
+  .health { display: grid; gap: 0; }
+  .hrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; padding: 9px 0; border-top: 1px solid var(--rule); align-items: center; }
+  .hrow:first-child { border-top: 0; }
+  .hrow .what { font-weight: 700; }
+  .hrow .why { color: var(--muted); font-size: .85rem; }
+  .chip { font: 600 .75rem/1 var(--mono); padding: 5px 9px; border-radius: 999px; white-space: nowrap; }
+  .chip.ok { background: var(--ok-bg); color: var(--ok); }
+  .chip.warn { background: var(--warn-bg); color: var(--warn); }
+  .chip.bad { background: var(--bad-bg); color: var(--bad); }
+  .chip.off { background: var(--off-bg); color: var(--off); }
+
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .group { display: grid; gap: 8px; }
+  .clips { width: 100%; border-collapse: collapse; font-size: .92rem; }
+  .clips td { padding: 6px 4px; border-top: 1px solid var(--rule); vertical-align: middle; }
+  .clips td.n { font: .8rem var(--mono); color: var(--muted); width: 2.5em; }
+  .clips td.a { text-align: right; white-space: nowrap; }
+  .clips tr.playing td { background: var(--warn-bg); }
+  progress { width: 100%; height: 10px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .row select, .row input[type=text] { font: inherit; padding: 6px 8px; border: 1px solid var(--rule); border-radius: 8px; background: transparent; color: inherit; min-width: 0; }
+  .group .label { font: 600 .72rem/1 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+
+  form.settings { display: grid; gap: 10px 16px; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
+  .field { display: grid; gap: 4px; }
+  .field label { font-weight: 700; font-size: .92rem; }
+  .field .hint { color: var(--muted); font-size: .8rem; }
+  .field input[type=number] { font: 500 1rem var(--mono); padding: 8px 10px; border-radius: 8px; border: 1px solid var(--rule); background: var(--paper); color: var(--ink); width: 100%; }
+  .toggle { display: flex; gap: 8px; align-items: center; font-weight: 700; font-size: .92rem; }
+  .toggle input { width: 20px; height: 20px; accent-color: var(--accent); }
+  .form-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .form-actions .msg { color: var(--muted); font-size: .88rem; }
+
+  .log-wrap { max-height: 340px; overflow: auto; border: 1px solid var(--rule); border-radius: 8px; }
+  table { border-collapse: collapse; width: 100%; font-size: .9rem; }
+  th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+  th { font: 600 .72rem/1.2 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); position: sticky; top: 0; background: var(--panel); }
+  td.t { font-family: var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--muted); }
+  tr:last-child td { border-bottom: 0; }
+
+  .banner { border-radius: 10px; padding: 12px 16px; background: var(--warn-bg); }
+  .banner.bad { background: var(--bad-bg); }
+  details summary { cursor: pointer; font-weight: 700; }
+  pre { white-space: pre-wrap; word-break: break-all; font: .75rem/1.4 var(--mono); background: var(--paper); border: 1px solid var(--rule); border-radius: 8px; padding: 10px; max-height: 320px; overflow: auto; }
+  .rec-line { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .rec-line input { flex: 1 1 200px; min-width: 0; font: inherit; padding: 9px 10px; border-radius: 8px; border: 1px solid var(--rule); background: var(--paper); color: var(--ink); }
+  .rec-line a { color: var(--accent); font-weight: 700; }
+
+  @media (max-width: 900px) {
+    .cols, .band { grid-template-columns: minmax(0, 1fr); }
+    .band .mode { font-size: 1.9rem; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="brand">
+      <h1>Cane Console</h1>
+      <span class="sub" id="subtitle">E-NKONI white cane · not connected</span>
+    </div>
+    <div class="actions">
+      <button id="connect" class="primary">Connect to Cane</button>
+    </div>
+  </header>
+  <div class="meta" id="meta">
+    <span>Firmware <b id="fw">—</b></span>
+    <span>Running <b id="uptime">—</b></span>
+    <span>Last restart <b id="reset">—</b></span>
+    <span>Updated <b id="updated">—</b></span>
+  </div>
+
+  <div id="banner" class="banner" hidden></div>
+
+  <section class="band" id="band" data-mode="none" aria-live="polite">
+    <div>
+      <div class="label">Cane mode</div>
+      <div class="mode" id="mode">Not connected</div>
+      <p class="explain" id="modeExplain">Switch the Cane on, keep it within a few metres, then press “Connect to Cane”.</p>
+    </div>
+    <div class="alert-box" id="alertBox" data-level="off">
+      <div class="label">Current alert</div>
+      <div class="what" id="alert">—</div>
+      <div class="detail" id="alertDetail">Alerts appear here as the Cane raises them.</div>
+    </div>
+  </section>
+
+  <div class="cols">
+    <div class="stack">
+      <section class="panel">
+        <h2>What the Cane senses <small>10 readings a second</small></h2>
+        <div class="hazards">
+          <div class="hz">
+            <span class="name">Object near · proximity</span>
+            <span class="value" id="nearVal">—</span>
+            <span class="sub" id="nearSub">Reflected-light counts. Alert threshold —.</span>
+            <canvas id="proxChart" width="480" height="112" aria-label="Proximity counts, last 60 seconds"></canvas>
+          </div>
+          <div class="hz">
+            <span class="name">Position and movement</span>
+            <span class="value" id="moveVal">—</span>
+            <span class="sub" id="moveSub">Tilt from vertical. A drop shows as a dip toward 0 g on the chart.</span>
+            <canvas id="accChart" width="480" height="112" aria-label="Total acceleration, last 60 seconds"></canvas>
+          </div>
+          <div class="hz">
+            <span class="name">Ahead · distance sensor 1</span>
+            <span class="value" id="fwdVal">—</span>
+            <span class="sub" id="fwdSub">Forward obstacle distance.</span>
+          </div>
+          <div class="hz">
+            <span class="name">Ground · distance sensor 2</span>
+            <span class="value" id="downVal">—</span>
+            <span class="sub" id="downSub">Downward distance, for steps and drops.</span>
+          </div>
+          <div class="hz">
+            <span class="name">Falls detected</span>
+            <span class="value" id="fallVal">—</span>
+            <span class="sub" id="fallSub">Tipping over or free fall of the Cane itself.</span>
+          </div>
+          <div class="hz">
+            <span class="name">Alerts raised</span>
+            <span class="value" id="alertsVal">—</span>
+            <span class="sub" id="muteSub">Short button press mutes alerts.</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2>Health <small id="healthSummary">—</small></h2>
+        <div class="health" id="health"></div>
+      </section>
+
+      <section class="panel">
+        <h2>Beacons <small id="beaconSummary">—</small></h2>
+        <div class="log-wrap">
+          <table>
+            <thead><tr><th>Beacon</th><th>Signal</th><th>Heard</th><th>Readings</th></tr></thead>
+            <tbody id="beacons"><tr><td colspan="4">Connect to see the Beacons the Cane hears on long range.</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2>Event log <small id="logCount">—</small></h2>
+        <div class="log-wrap">
+          <table>
+            <thead><tr><th>Time</th><th>Event</th><th>Detail</th></tr></thead>
+            <tbody id="log"><tr><td class="t">—</td><td>Connect to see what the Cane has done since it started.</td><td></td></tr></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <div class="stack">
+      <section class="panel">
+        <h2>Try it <small id="cmdState">—</small></h2>
+        <div class="group">
+          <span class="label">Everyday</span>
+          <div class="actions">
+            <button data-ctl="find">Find my Cane</button>
+            <button data-ctl="selftest">Run self-test</button>
+            <button data-ctl="mute">Mute alerts</button>
+            <button data-ctl="unmute">Unmute</button>
+            <button data-ctl="ahead">What's ahead</button>
+          </div>
+        </div>
+        <div class="group">
+          <span class="label">Feel each vibration pattern</span>
+          <div class="actions">
+            <button data-out="pattern ready">Ready</button>
+            <button data-out="pattern fault">Sensor fault</button>
+            <button data-out="pattern low">Low battery</button>
+            <button data-out="pattern hazard">Hazard</button>
+            <button data-out="motor 100">Single 100 ms</button>
+          </div>
+        </div>
+        <div class="group">
+          <span class="label">Headphones · wired, in the Cane's jack</span>
+          <div class="actions">
+            <button data-out="beep">Beep 3 times</button>
+            <button data-out="tone 440 1000">Low tone 1 s</button>
+            <button data-out="tone 1000 1000">High tone 1 s</button>
+          </div>
+          <div class="actions">
+            <button data-out="volume -30">Quieter (−30 dB)</button>
+            <button data-out="volume -18">Medium (−18 dB)</button>
+            <button data-out="volume -12">Normal (−12 dB)</button>
+            <button data-out="volume -6">Louder (−6 dB)</button>
+            <button data-out="volume 0">Loudest (0 dB)</button>
+          </div>
+          <div class="actions">
+            <button data-out="apatch clear | apatch 0 64 0x04 | tone 1000 3000">Left side only, 3 s</button>
+            <button data-out="apatch clear | apatch 0 64 0x08 | tone 1000 3000">Right side only, 3 s</button>
+            <button data-out="apatch clear | tone 1000 3000">Both sides, 3 s</button>
+          </div>
+          <p class="note" id="audioNote">Start with the earphones held a little away from your ears. Bluetooth headphones cannot connect to the Cane.</p>
+        </div>
+        <div class="group">
+          <span class="label">Lights and chips</span>
+          <div class="actions">
+            <button data-out="ind all blink">Blink all lights</button>
+            <button data-out="ind all off">Lights off</button>
+            <button data-out="flash">Check flash memory</button>
+            <button data-out="audio">Check audio chip</button>
+            <button class="danger" data-out="stop">Stop everything</button>
+          </div>
+        </div>
+        <p class="note">Vibration buttons work only while Vibration alerts is on in Settings. Without a battery, keep it off: the motor drops the Cane's power.</p>
+        <p class="note">How to test without the app: bring a hand close to the right end of the board for an obstacle alert. Let the cane tip over onto the floor for a fall; lay it down gently and it only logs "Set down". Button: one short press mutes (press again to unmute), a quick double press tells what is ahead (one beep per half metre, or a high tone if something is very near, a low tone if clear), and holding it for 2 seconds gives the status sound.</p>
+      </section>
+
+      <section class="panel" id="clipsPanel">
+        <h2>Audio clips <small>stored on the Cane, played in the headphones</small></h2>
+        <div class="group">
+          <span class="label">On the Cane</span>
+          <table class="clips"><tbody id="clipList"><tr><td>Connect to see the stored clips.</td></tr></tbody></table>
+          <div class="actions"><button id="clipStop" disabled>Stop playing</button></div>
+        </div>
+        <div class="group">
+          <span class="label">Add a sample clip</span>
+          <div class="actions" id="sampleButtons"></div>
+        </div>
+        <div class="group">
+          <span class="label">Add your own (any audio file the phone can play)</span>
+          <div class="row">
+            <input type="file" id="clipFile" accept="audio/*">
+            <input type="text" id="clipName" maxlength="16" placeholder="Name (up to 16 letters)">
+            <label>Slot <select id="clipSlot"></select></label>
+            <button id="clipUpload" disabled>Upload</button>
+          </div>
+        </div>
+        <div class="group" id="clipProgressBox" hidden>
+          <span class="label" id="clipProgressText">Uploading…</span>
+          <progress id="clipProgress" max="1" value="0"></progress>
+        </div>
+        <p class="note"><strong>Spoken alerts:</strong> the Cane says a clip when its name matches an alert: “Obstacle ahead” (new obstacle, then distance beeps), “Step down” (possible drop), “Cane fell”, “Cane ready” and “Near range only” (self-test, long press), “Low battery”. Without the clip it beeps as before. The same phrase is not repeated within 10 s. A very close object always uses the fast beeps.</p>
+        <p class="note">Clips are converted on the phone to speech quality (15.6 kHz, 8-bit) and checked after upload; up to 12 clips of about a minute each. Upload while the Cane is still: an upload pauses other sounds.</p>
+      </section>
+
+      <section class="panel">
+        <h2>Settings <small>saved on the Cane</small></h2>
+        <form class="settings" id="settings">
+          <div class="field"><label for="prox_on">Near-object alert at</label><input id="prox_on" type="number" min="20" max="4095" step="10"><span class="hint">Proximity counts (20–4095). Finger near the board read about 300–400.</span></div>
+          <div class="field"><label for="prox_off">Clears below</label><input id="prox_off" type="number" min="10" max="4095" step="10"><span class="hint">Must be lower than the alert level.</span></div>
+          <div class="field"><label for="tof_mm">Obstacle ahead within</label><input id="tof_mm" type="number" min="100" max="4000" step="50"><span class="hint">Millimetres, distance sensor 1.</span></div>
+          <div class="field"><label for="crit_mm">Very close within</label><input id="crit_mm" type="number" min="50" max="2000" step="50"><span class="hint">Millimetres. Fast hazard pattern.</span></div>
+          <div class="field"><label for="drop_mm">Possible drop beyond</label><input id="drop_mm" type="number" min="300" max="4000" step="50"><span class="hint">Millimetres, distance sensor 2.</span></div>
+          <div class="field"><label for="mute_s">Mute lasts</label><input id="mute_s" type="number" min="0" max="120" step="1"><span class="hint">Seconds, after a short button press.</span></div>
+          <label class="toggle"><input id="vib" type="checkbox"> Vibration alerts</label>
+          <label class="toggle"><input id="leds" type="checkbox"> Indicator lights</label>
+          <label class="toggle"><input id="fall" type="checkbox"> Fall detection</label>
+          <label class="toggle"><input id="batt" type="checkbox"> Low-battery alerts</label>
+          <label class="toggle"><input id="sound" type="checkbox"> Headphone sounds</label>
+          <label class="toggle"><input id="voice" type="checkbox"> Spoken alerts (uses the clips named below)</label>
+          <label class="toggle"><input id="hold" type="checkbox"> Keep headphones ready all the time (off: only when something approaches; needs a battery)</label>
+          <div class="field"><label for="sound_db">Headphone volume</label><input id="sound_db" type="number" min="-40" max="0" step="1"><span class="hint">dB, −40 (quiet) to 0 (loudest).</span></div>
+          <div class="field"><label for="calm_s">Calm repeats after</label><input id="calm_s" type="number" min="0" max="60" step="1"><span class="hint">Seconds of an unchanged obstacle while standing still before beeps slow down; 0 = never.</span></div>
+          <div class="form-actions">
+            <button type="submit" class="primary" id="save" disabled>Save settings</button>
+            <button type="button" id="defaults" disabled>Restore defaults</button>
+            <span class="msg" id="settingsMsg">Connect to load the Cane’s settings.</span>
+          </div>
+        </form>
+        <p class="note">Low-battery alerts start switched off because the battery reading is not yet reliable.</p>
+        <div class="group" id="securityBox">
+          <span class="label">Security · who may change this Cane</span>
+          <p class="note" id="secStatus">Connect to see the pairing status.</p>
+          <div class="row">
+            <button data-ctl="pairing">Allow a new phone (2 min)</button>
+            <input type="text" id="newPasskey" inputmode="numeric" maxlength="6" placeholder="New 6-digit passkey">
+            <button id="setPasskey">Change passkey</button>
+            <button id="forget">Forget all paired phones</button>
+          </div>
+          <p class="note">Anyone may read the Cane's status, but changing settings, clips, tests or firmware needs a paired phone. Pairing asks for the passkey (default <strong>123456</strong>: change it). A new phone can pair only while nothing is paired yet, or for 2 minutes after you hold the Cane's button for 5 seconds (rising four-note sound).</p>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2>Test session <small id="recTag">not recording</small></h2>
+        <div class="rec-line">
+          <button id="recStart" disabled>Record 2 minutes</button>
+          <button id="recStop" disabled>Stop and save</button>
+        </div>
+        <div class="rec-line">
+          <input id="markText" placeholder="What are you testing? e.g. hand 10 cm from the board">
+          <button id="mark" disabled>Add note</button>
+        </div>
+        <p class="note" id="recNote">Saves a CSV of every reading to this computer (web/cane-console/recordings), with your notes and every button you press.</p>
+      </section>
+
+      <details class="panel">
+        <summary>Raw data (for developers)</summary>
+        <pre id="raw">—</pre>
+      </details>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+const SERVICE = "0f6d0001-1f2e-4a3b-9c5d-6e7f8091a2b3";
+const U = (id) => `0f6d000${id}-1f2e-4a3b-9c5d-6e7f8091a2b3`;
+const CHAR = { status: U(2), outputs: U(7), state: U(8), control: U(9), events: "0f6d000a-1f2e-4a3b-9c5d-6e7f8091a2b3",
+  clips: "0f6d000b-1f2e-4a3b-9c5d-6e7f8091a2b3", beacons: "0f6d000c-1f2e-4a3b-9c5d-6e7f8091a2b3" };
+const $ = (id) => document.getElementById(id);
+const dec = new TextDecoder(), enc = new TextEncoder();
+let device = null, chars = {}, timer = null, busy = false, tick = 0;
+let last = {};                       /* latest JSON per characteristic */
+let proxHist = [], accHist = [];     /* 60 s at 4 Hz */
+
+const ERRORS = { "-1": "vibration is off in Settings (protects the Cane without a battery)", "-5": "communication error", "-11": "warming up", "-16": "busy", "-19": "not found",
+  "-22": "invalid value", "-110": "timed out", "-125": "switched off for its test turn", "-134": "not available yet",
+  "-140": "switched off for its test turn" };
+const errText = (e) => ERRORS[String(e)] || `error ${e}`;
+
+const MODES = {
+  starting: ["Starting up", "Self-test runs about 5 seconds after power-on."],
+  ready: ["Ready", "All detection sensors are working."],
+  limited: ["Ready · near range only", "Distance sensors are not measuring yet, so obstacles are detected only very close, by the proximity sensor. Treat the path as not checked beyond that."],
+  fault: ["Sensor fault", "A required sensor stopped responding. The Cane cannot be relied on for detection."],
+};
+const ALERTS = {
+  none: ["No alert", "Nothing detected right now."],
+  status: ["Status report", ""],
+  battery: ["Low battery", "Charge the Cane."],
+  fault: ["Sensor fault", "Fault pattern: three short pulses, repeated every minute."],
+  fall: ["Cane fell", "Fell over or dropped. Falling three-note sound; five quick pulses."],
+  obstacle: ["Object near", "Beeps, faster and higher as it gets closer."],
+  critical: ["Very close or possible drop", "Rapid high beeps (drop: falling two-note). Cannot be muted."],
+};
+const EVENTS = {
+  boot: (v) => ["Started", `restart reason: ${resetText(v)}`],
+  ready: () => ["Ready", "all sensors working"],
+  limited: (v) => ["Near range only", `distance sensors: ${errText(v)}`],
+  fault: (v) => ["Sensor fault", errText(v)],
+  recovered: () => ["Recovered", "sensors responding again"],
+  near: (v) => ["Object near", `proximity ${v} counts`],
+  clear: (v) => ["Path clear", v < 0 ? errText(v) : `proximity ${v} counts`],
+  forward: (v) => ["Obstacle ahead", `${(v / 10).toFixed(0)} cm`],
+  drop: (v) => ["Possible drop", `ground ${(v / 10).toFixed(0)} cm away`],
+  fall: (v) => ["Cane fell", `${(v / 1000).toFixed(2)} g during the fall`],
+  mute: (v) => v ? ["Alerts muted", `${v} s`] : ["Alerts unmuted", ""],
+  ahead: (v) => ["What's ahead", v >= 0 ? `${(v / 10).toFixed(0)} cm` : v === -2 ? "object near (proximity)" : "nothing near"],
+  status: (v) => ["Status requested", `long button press · mode ${modeName(v)}`],
+  setting: (v) => ["Setting changed", v === -1 ? "defaults restored" : v === -2 ? "passkey changed" : v === -3 ? "paired phones forgotten" : `new value ${v}`],
+  pairing: (v) => ["Pairing allowed", `a new phone may pair for ${v} s`],
+  paired: (v) => ["Phone paired", `${v} paired device${v === 1 ? "" : "s"}`],
+  pairrefused: () => ["Pairing refused", "pairing was not allowed: hold the button 5 s first"],
+  pairfailed: (v) => ["Pairing failed", `reason ${v} (wrong passkey or cancelled)`],
+  beacon: (v) => ["Beacon nearby", `Beacon …${(v >>> 0).toString(16).padStart(6, "0")} heard on long range`],
+  beaconlost: (v) => ["Beacon out of range", `Beacon …${(v >>> 0).toString(16).padStart(6, "0")} not heard for 15 s`],
+  selftest: (v) => ["Self-test", `result: ${modeName(v)}`],
+  find: () => ["Find my Cane", "sound, vibration and all lights"],
+  battery: (v) => ["Low battery", `${(v / 1000).toFixed(2)} V`],
+  power: () => ["Power was lost", "since this firmware last started (supply drop, unplugged or switched off)"],
+  lying: (v) => ["Set down", `lying at ${v}°; proximity alerts paused (it sees the floor)`],
+  fellover: (v) => ["Cane fell over", `from upright to ${v}° with a fast rotation`],
+  pickup: (v) => ["Picked up", `${v}° from vertical`],
+  crash: (v) => ["Firmware restarted after a fault", `code 0x${(v >>> 0).toString(16)}${v & 0x20 ? " in the audio thread" : ""}, reason ${v & 0x1f}`],
+};
+const modeName = (i) => ["starting", "ready", "near range only", "fault"][i] || i;
+/* Zephyr hwinfo reset-cause flags. No flag at all means power-on or a supply drop. */
+const RESET_FLAGS = [[1, "reset pin"], [2, "software restart"], [4, "brown-out"], [8, "power-on"],
+  [16, "watchdog"], [32, "debugger"], [64, "security"], [128, "wake from sleep"], [256, "CPU lockup"],
+  [4096, "hardware"], [8192, "user"]];
+function resetText(flags) {
+  flags = Number(flags) >>> 0;
+  if (!flags) return "power-on or supply drop";
+  const names = RESET_FLAGS.filter(([b]) => flags & b).map(([, n]) => n);
+  return names.length ? names.join(" + ") : `flags 0x${flags.toString(16)}`;
+}
+function showBanner(text, bad) { const b = $("banner"); b.hidden = !text; b.textContent = text || ""; b.className = "banner" + (bad ? " bad" : ""); }
+const fmtTime = (ms) => { const s = Math.floor(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+
+if (!window.isSecureContext) {
+  showBanner(`Bluetooth is blocked on ${location.origin}. On the phone, open ${location.protocol}//${location.hostname}:8080/console/ (the address already allowed for the phone tester), or add this address to Chrome's “Insecure origins treated as secure” flag.`, true);
+  $("connect").disabled = true;
+} else if (!navigator.bluetooth) {
+  showBanner("This browser has no Web Bluetooth. On an Android phone use Chrome. On a Linux computer, Chrome needs chrome://flags → “Experimental Web Platform features” → Enabled. On Windows or macOS use Chrome or Edge.", true);
+  $("connect").disabled = true;
+}
+
+async function connect() {
+  try {
+    showBanner("");
+    $("subtitle").textContent = "Choose E_NKONI_OTA in the list…";
+    device = await navigator.bluetooth.requestDevice({ filters: [{ namePrefix: "E_NKONI" }], optionalServices: [SERVICE] });
+    device.addEventListener("gattserverdisconnected", onDisconnected);
+    $("subtitle").textContent = "Connecting…";
+    const server = await device.gatt.connect();
+    const svc = await server.getPrimaryService(SERVICE);
+    chars = {};
+    for (const [k, u] of Object.entries(CHAR)) { try { chars[k] = await svc.getCharacteristic(u); } catch { /* older firmware */ } }
+    if (!chars.state) showBanner("This Cane runs older firmware without the Cane application (needs 2.9.0 or newer). Only test functions are available.", true);
+    $("subtitle").textContent = `E-NKONI white cane · connected to ${device.name || "Cane"}`;
+    $("connect").textContent = "Disconnect";
+    for (const id of ["save", "defaults", "recStart"]) $(id).disabled = false;
+    for (const id of ["clipStop", "clipUpload"]) $(id).disabled = !chars.clips;
+    document.querySelectorAll("#sampleButtons button").forEach((b) => (b.disabled = !chars.clips));
+    if (!chars.clips) $("clipList").innerHTML = "<tr><td>This firmware has no clip player (needs 2.12.0 or newer).</td></tr>";
+    tick = 0; poll(); timer = setInterval(poll, 250);
+  } catch (e) {
+    $("subtitle").textContent = "E-NKONI white cane · not connected";
+    if (e.name !== "NotFoundError") showBanner("Could not connect: " + e.message, true);
+  }
+}
+function onDisconnected() {
+  clearInterval(timer); timer = null;
+  if (rec) { rec.mark = "DISCONNECTED"; recordRow(); stopRecording(); }
+  $("subtitle").textContent = "E-NKONI white cane · disconnected";
+  $("connect").textContent = "Connect to Cane";
+  for (const id of ["save", "defaults", "recStart", "clipStop", "clipUpload"]) $(id).disabled = true;
+  document.querySelectorAll("#sampleButtons button").forEach((b) => (b.disabled = true));
+  $("band").dataset.mode = "none"; $("mode").textContent = "Disconnected";
+  $("modeExplain").textContent = "If the Cane restarted, the next connection shows why under “Last restart”.";
+  showBanner("The Cane disconnected. Press “Connect to Cane” to reconnect.");
+}
+$("setPasskey").addEventListener("click", async () => {
+  const v = $("newPasskey").value.trim();
+  if (!/^\d{6}$/.test(v)) { showBanner("The passkey must be exactly 6 digits.", true); return; }
+  try { const r = await control(`passkey ${v}`); showBanner(r ? `Passkey not changed: ${errText(r)}` : "Passkey changed. Use it the next time a phone pairs.", !!r); $("newPasskey").value = ""; }
+  catch (e) { showBanner("Passkey not changed: " + explain(e), true); }
+});
+$("forget").addEventListener("click", async () => {
+  if (!confirm("Forget every paired phone, including this one? You will need the passkey to pair again.")) return;
+  try { await control("forget"); }
+  catch (e) {
+    /* Success disconnects this phone; a refusal leaves it connected. */
+    if (device && device.gatt.connected) { showBanner("Nothing was forgotten: " + explain(e), true); return; }
+  }
+  showBanner("All paired phones forgotten. Reconnect and pair again with the passkey.");
+});
+$("connect").addEventListener("click", () => (device && device.gatt.connected) ? device.gatt.disconnect() : connect());
+
+/* Chrome allows one GATT operation at a time: every read and write queues here. */
+let gattQueue = Promise.resolve();
+function gatt(fn) { const p = gattQueue.then(fn, fn); gattQueue = p.catch(() => {}); return p; }
+async function readJson(k) {
+  if (!chars[k]) return null;
+  return JSON.parse(dec.decode(await gatt(() => chars[k].readValue())));
+}
+
+async function poll() {
+  if (busy || uploading || !device || !device.gatt.connected) return;
+  busy = true;
+  try {
+    last.state = await readJson("state");
+    if (tick % 4 === 0) last.events = await readJson("events");
+    if (tick % 8 === 0) last.control = await readJson("control");
+    if (tick % 20 === 0) last.status = await readJson("status");
+    if (tick % 4 === 2 && chars.outputs) last.outputs = await readJson("outputs");
+    if (tick % 8 === 4 && chars.clips && !uploading) { last.clips = await readJson("clips"); renderClips(); }
+    if (tick % 8 === 6 && chars.beacons) { last.beacons = await readJson("beacons"); renderBeacons(); }
+    tick++;
+    render();
+    recordRow();
+    $("updated").textContent = new Date().toLocaleTimeString();
+  } catch (e) {
+    $("updated").textContent = "read failed, retrying";
+  } finally { busy = false; }
+}
+
+/* ---- audio clips (0f6d000b) ---- */
+const CLIP_RATE = 15625, CLIP_SLOTS = 12, PACKET = 240;
+const SAMPLES = [["obstacle-ahead", "Obstacle ahead"], ["step-down", "Step down"], ["cane-ready", "Cane ready"],
+  ["near-range", "Near range only"], ["cane-fell", "Cane fell"], ["low-battery", "Low battery"],
+  ["turn-left", "Turn left"], ["turn-right", "Turn right"], ["beacon-nearby", "Beacon nearby"], ["chime", "Chime"]];
+let uploading = false;
+const CRC_TABLE = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(bytes) { let c = 0xffffffff; for (const b of bytes) c = CRC_TABLE[(c ^ b) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; }
+/* G.711 mu-law encode of one 16-bit sample. */
+function ulaw(s) {
+  const sign = s < 0 ? 0x80 : 0; if (sign) s = -s; if (s > 32635) s = 32635; s += 0x84;
+  let exp = 7; for (let m = 0x4000; (s & m) === 0 && exp > 0; exp--, m >>= 1);
+  return ~(sign | (exp << 4) | ((s >> (exp + 3)) & 0x0f)) & 0xff;
+}
+/* Any audio the browser can decode -> mono 15625 Hz, peak-normalised, mu-law. */
+async function toClip(arrayBuffer) {
+  const ctx = new AudioContext();
+  const audio = await ctx.decodeAudioData(arrayBuffer);
+  ctx.close();
+  const seconds = Math.min(audio.duration, 60);
+  const off = new OfflineAudioContext(1, Math.max(1, Math.ceil(seconds * CLIP_RATE)), CLIP_RATE);
+  const src = off.createBufferSource(); src.buffer = audio; src.connect(off.destination); src.start();
+  const pcm = (await off.startRendering()).getChannelData(0);
+  let peak = 0; for (const v of pcm) peak = Math.max(peak, Math.abs(v));
+  const gain = peak > 0 ? 0.95 / peak : 1, out = new Uint8Array(pcm.length);
+  for (let i = 0; i < pcm.length; i++) out[i] = ulaw(Math.round(pcm[i] * gain * 32767));
+  return out;
+}
+async function clipsCmd(text) { return gatt(() => chars.clips.writeValueWithResponse(enc.encode(text))); }
+async function clipsStatus() { return JSON.parse(dec.decode(await gatt(() => chars.clips.readValue()))); }
+function freeSlot() {
+  const used = new Set(((last.clips || {}).clips || []).map((c) => c[0]));
+  for (let i = 0; i < CLIP_SLOTS; i++) if (!used.has(i)) return i;
+  return -1;
+}
+function progress(text, frac) { $("clipProgressBox").hidden = false; $("clipProgressText").textContent = text; $("clipProgress").value = frac; }
+async function uploadClip(bytes, name, slot) {
+  if (uploading) return;
+  if (slot < 0) { showBanner("All 12 clip slots are full: delete one first.", true); return; }
+  uploading = true;
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  while (busy) await sleep(50); /* let a running poll finish */
+  try {
+    const crc = crc32(bytes).toString(16);
+    const safe = name.replace(/[^A-Za-z0-9 ._-]/g, "_").slice(0, 16) || `clip ${slot}`;
+    progress(`Preparing slot ${slot} on the Cane…`, 0);
+    await clipsCmd(`begin ${slot} ${bytes.length} ${crc} ${safe}`);
+    let st;
+    for (let i = 0; i < 100; i++) { await sleep(100); st = await clipsStatus(); if (st.st !== "erasing") break; }
+    if (st.st !== "receiving") throw new Error(`the Cane could not prepare the slot (${st.st}, ${errText(st.err)})`);
+    const t0 = performance.now();
+    let off = 0, retries = 0;
+    while (off < bytes.length) {
+      const n = Math.min(PACKET, bytes.length - off), pkt = new Uint8Array(5 + n);
+      pkt[0] = 1; new DataView(pkt.buffer).setUint32(1, off, true); pkt.set(bytes.subarray(off, off + n), 5);
+      try {
+        await gatt(() => chars.clips.writeValueWithResponse(pkt));
+        off += n; retries = 0;
+      } catch (e) {
+        if (++retries > 30) throw e;
+        await sleep(40);
+        st = await clipsStatus(); /* busy or out of order: continue where the Cane is */
+        if (st.st !== "receiving") throw new Error(`upload stopped (${st.st}, ${errText(st.err)})`);
+        off = st.next;
+      }
+      if ((off / PACKET) % 8 === 0 || off === bytes.length) {
+        const kbs = off / 1024 / ((performance.now() - t0) / 1000);
+        progress(`Uploading ${safe}: ${(off / 1024).toFixed(0)} of ${(bytes.length / 1024).toFixed(0)} KB · ${kbs.toFixed(1)} KB/s`, off / bytes.length);
+      }
+    }
+    progress("Checking the clip on the Cane…", 1);
+    for (let i = 0; i < 100; i++) { await sleep(150); st = await clipsStatus(); if (st.st === "done" || st.st === "failed") break; }
+    if (st.st !== "done") throw new Error(`the check failed (${st.st}, ${errText(st.err)})`);
+    progress(`Stored “${safe}” in slot ${slot} (${(bytes.length / CLIP_RATE).toFixed(1)} s).`, 1);
+    last.clips = st; renderClips();
+  } catch (e) {
+    progress("Upload failed: " + e.message, 0);
+    showBanner("Clip upload failed: " + explain(e), true);
+  } finally { uploading = false; }
+}
+/* ---- Beacons heard on long range (0f6d000c) ---- */
+function renderBeacons() {
+  const v = last.beacons, body = $("beacons");
+  if (!v) return;
+  if (v.scan) { $("beaconSummary").textContent = `scanning failed (${v.scan})`; return; }
+  $("beaconSummary").textContent = v.n ? `${v.n} nearby` : "none nearby";
+  if (!v.b || !v.b.length) {
+    body.innerHTML = '<tr><td colspan="4">No Beacon heard yet. Beacons broadcast several times a second on long range.</td></tr>';
+    return;
+  }
+  body.innerHTML = v.b.map((b) => {
+    const signal = `${b.avg} dBm` + (b.on ? "" : " (lost)");
+    const temp = (b.t / 100).toFixed(1), press = (b.p / 10).toFixed(1);
+    return `<tr><td>…${b.id.slice(-6)}</td><td>${signal}</td><td>${b.age} s ago, ${b.pk} packets</td>` +
+      `<td>${temp} °C, ${press} hPa, ${b.h} %, battery ${b.mv} mV${b.f & 1 ? ", button held" : ""}</td></tr>`;
+  }).join("");
+}
+
+function renderClips() {
+  const c = last.clips;
+  if (!c || uploading) return;
+  const rows = (c.clips || []).map(([slot, name, len]) =>
+    `<tr class="${c.play === slot ? "playing" : ""}"><td class="n">${slot}</td><td>${name.replace(/[<>&]/g, "")}</td><td class="n">${(len / CLIP_RATE).toFixed(1)} s</td>` +
+    `<td class="a"><button data-clip-play="${slot}">${c.play === slot ? "Playing…" : "Play"}</button> <button data-clip-del="${slot}">Delete</button></td></tr>`);
+  $("clipList").innerHTML = rows.join("") || "<tr><td>No clips yet: add a sample below.</td></tr>";
+  const sel = $("clipSlot"), keep = sel.value;
+  sel.innerHTML = `<option value="-1">first free</option>` + Array.from({ length: CLIP_SLOTS }, (_, i) => `<option value="${i}">${i}</option>`).join("");
+  sel.value = keep || "-1";
+}
+$("clipList").addEventListener("click", async (e) => {
+  const b = e.target.closest("button"); if (!b || !chars.clips || uploading) return;
+  try {
+    if (b.dataset.clipPlay) await clipsCmd(`play ${b.dataset.clipPlay}`);
+    if (b.dataset.clipDel) { await clipsCmd(`del ${b.dataset.clipDel}`); await new Promise((r) => setTimeout(r, 300)); }
+    last.clips = await clipsStatus(); renderClips();
+  } catch (err) { showBanner("Clip command failed: " + explain(err), true); }
+});
+$("clipStop").addEventListener("click", () => chars.clips && clipsCmd("stop").catch((e) => showBanner(e.message, true)));
+$("sampleButtons").innerHTML = SAMPLES.map(([f, n]) => `<button data-sample="${f}" data-name="${n}" disabled>${n}</button>`).join("");
+$("sampleButtons").addEventListener("click", async (e) => {
+  const b = e.target.closest("button"); if (!b || uploading) return;
+  try {
+    progress(`Converting ${b.dataset.name}…`, 0);
+    const bytes = await toClip(await (await fetch(`samples/${b.dataset.sample}.wav`)).arrayBuffer());
+    await uploadClip(bytes, b.dataset.name, freeSlot());
+  } catch (err) { progress("Could not prepare the sample: " + err.message, 0); }
+});
+$("clipUpload").addEventListener("click", async () => {
+  const f = $("clipFile").files[0];
+  if (!f) { showBanner("Choose an audio file first.", true); return; }
+  try {
+    progress(`Converting ${f.name}…`, 0);
+    const bytes = await toClip(await f.arrayBuffer());
+    const slot = Number($("clipSlot").value);
+    await uploadClip(bytes, $("clipName").value || f.name.replace(/\.[^.]+$/, ""), slot >= 0 ? slot : freeSlot());
+  } catch (err) { progress("Could not read that file: " + err.message, 0); }
+});
+
+/* A refused write usually means this phone is not paired (yet). */
+function explain(e) {
+  const m = String(e && e.message || e);
+  if (/authenticat|encrypt|insufficient|security|not paired|GATT operation failed/i.test(m))
+    return `${m}. This needs a paired phone: Android asks for the Cane's passkey (default 123456). If pairing is refused, hold the Cane's button for 5 seconds, then try again.`;
+  return m;
+}
+
+function setChip(el, cls, text) { el.className = "chip " + cls; el.textContent = text; }
+
+function render() {
+  const s = last.state, c = last.control, st = last.status, o = last.outputs;
+  $("raw").textContent = JSON.stringify(last, null, 2);
+  if (c) $("fw").textContent = c.fw;
+  else if (st) $("fw").textContent = st.fw;
+  if (!s) return;
+  $("uptime").textContent = fmtTime(s.up_ms);
+  $("reset").textContent = s.lost === 1 ? "power was lost (supply drop or switched off)" :
+    s.lost === 0 ? `no power loss · ${resetText(parseInt(s.reset, 16))}` : resetText(parseInt(s.reset, 16));
+
+  const [mName, mWhy] = MODES[s.mode] || [s.mode, ""];
+  $("band").dataset.mode = s.mode; $("mode").textContent = mName; $("modeExplain").textContent = mWhy;
+  const [aName, aWhy] = ALERTS[s.alert] || [s.alert, ""];
+  $("alertBox").dataset.level = s.alert; $("alert").textContent = aName;
+  const parts = [];
+  if (s.alert !== "none") parts.push(`for ${(s.alert_ms / 1000).toFixed(1)} s`);
+  if (aWhy) parts.push(aWhy);
+  if (s.calm) parts.push("unchanged while you stand still: beeping slowly");
+  if (s.mute_ms) parts.push(`muted for ${Math.ceil(s.mute_ms / 1000)} more s`);
+  $("alertDetail").textContent = parts.join(" · ");
+
+  const thr = c ? c.prox_on : null;
+  if (s.near.err) { $("nearVal").textContent = errText(s.near.err); }
+  else { $("nearVal").textContent = `${s.near.on ? "Yes" : "No"} · ${s.near.counts}`; }
+  $("nearSub").textContent = `Reflected-light counts. Alert at ${thr ?? "—"}${c ? `, clears below ${c.prox_off}` : ""}.`;
+  if (!s.near.err) pushHist(proxHist, s.near.counts);
+  if (s.motion.err) $("moveVal").textContent = errText(s.motion.err);
+  else {
+    const pos = s.motion.lying ? "Lying down" : s.motion.tilt == null ? "—" : `Upright · ${s.motion.tilt}° tilt`;
+    $("moveVal").textContent = pos;
+    $("moveSub").textContent = `${(s.motion.mg / 1000).toFixed(2)} g · ${s.motion.moving ? "moving" : "still"}` +
+      (s.motion.lying ? " · proximity alerts paused while it lies on the floor" : ". The chart shows total acceleration; a drop dips toward 0 g.");
+    pushHist(accHist, s.motion.mg);
+  }
+  drawChart($("proxChart"), proxHist, 0, Math.max(4095 * 0.25, ...proxHist, thr || 0), thr);
+  drawChart($("accChart"), accHist, 0, Math.max(2000, ...accHist), 1000);
+
+  $("fwdVal").textContent = s.forward.mm != null ? `${(s.forward.mm / 10).toFixed(0)} cm` : "No reading";
+  $("fwdSub").textContent = s.forward.mm != null ? `Obstacle alert within ${c ? c.tof_mm / 10 : "—"} cm.` : `Not measuring: ${errText(s.forward.err)}.`;
+  $("downVal").textContent = s.down.mm != null ? `${(s.down.mm / 10).toFixed(0)} cm` : "No reading";
+  $("downSub").textContent = s.down.mm != null ? `Drop alert beyond ${c ? c.drop_mm / 10 : "—"} cm.` : `Not measuring: ${errText(s.down.err)}.`;
+  $("fallVal").textContent = String(s.fall.n);
+  $("fallSub").textContent = s.fall.last_ms >= 0 ? `Last at ${fmtTime(s.fall.last_ms)} running time.` : "None since the Cane started.";
+  $("alertsVal").textContent = String(s.alerts);
+  $("muteSub").textContent = s.mute_ms ? `Muted, ${Math.ceil(s.mute_ms / 1000)} s left.` : "Short button press mutes alerts.";
+
+  renderHealth(s, st, o);
+  if (last.events) renderLog(last.events);
+  if (c) renderSettings(c);
+  if (o) $("cmdState").textContent = o.busy ? "working…" : (o.seq ? `last test: ${o.last} → ${o.result ? errText(o.result) : "done"}` : "ready");
+  if (o && o.audio && o.audio.vol_db !== undefined) {
+    $("audioNote").textContent = o.audio.playing ? "Playing…" :
+      `Volume ${o.audio.vol_db} dB. ${o.audio.plays ? (o.audio.play_err ? "Last sound failed: " + errText(o.audio.play_err) + "." : "Last sound played.") : "Start with the earphones held a little away from your ears."} Bluetooth headphones cannot connect to the Cane.`;
+  }
+}
+
+function healthRow(what, why, cls, chip) {
+  return `<div class="hrow"><div><div class="what">${what}</div><div class="why">${why}</div></div><span class="chip ${cls}">${chip}</span></div>`;
+}
+function renderHealth(s, st, o) {
+  const rows = [];
+  let bad = 0, warn = 0;
+  const add = (what, why, err, okText = "OK", warnOnly = false) => {
+    const cls = !err ? "ok" : (warnOnly ? "warn" : "bad");
+    if (cls === "bad") bad++; else if (cls === "warn") warn++;
+    rows.push(healthRow(what, why, cls, !err ? okText : errText(err)));
+  };
+  add("Motion sensor", "LSM6DSOX · falls and movement", s.motion.err);
+  add("Proximity sensor", "VCNL36821S · objects very close", s.near.err);
+  add("Distance sensors", "2 × VL53L4CX · ahead and ground. Under investigation: they restart when their laser starts.", s.health.tof, "Measuring", true);
+  add("Climate sensor", "BME280 · temperature, humidity, pressure", s.health.env, "OK", true);
+  add("Temperature sensor", "TMP117", s.health.temp, "OK", true);
+  rows.push(healthRow("Battery", s.battery.mv != null ? `reads ${(s.battery.mv / 1000).toFixed(2)} V · not yet reliable` : `not read yet: ${errText(s.battery.err)}`, "warn", "Unverified"));
+  warn++;
+  if (o && o.audio && o.audio.plays) {
+    const okPlay = !o.audio.play_err;
+    rows.push(healthRow("Headphone audio", `TLV320DAC3203 · ${o.audio.plays} test sound${o.audio.plays > 1 ? "s" : ""} played · volume ${o.audio.vol_db} dB`, okPlay ? "ok" : "bad", okPlay ? "Plays" : errText(o.audio.play_err)));
+  } else {
+    rows.push(healthRow("Headphone audio", "TLV320DAC3203 · press a Headphones button to test", "off", "Not tested"));
+  }
+  if (o && !o.flash.err) rows.push(healthRow("Flash memory", `ID ${o.flash.jedec} (Winbond W25Q128 is EF4018)`, "ok", "OK"));
+  else rows.push(healthRow("Flash memory", "Press “Check flash memory” to test", "off", "Not checked"));
+  if (st) rows.push(healthRow("Button", st.button.err ? errText(st.button.err) : (st.button.pressed ? "pressed now" : "short press mutes · hold 2 s for status"), st.button.err ? "bad" : "ok", st.button.err ? "Error" : "OK"));
+  $("health").innerHTML = rows.join("");
+  $("healthSummary").textContent = bad ? `${bad} problem${bad > 1 ? "s" : ""}` : warn ? `${warn} to watch` : "all OK";
+}
+
+let logKey = "";
+function renderLog(ev) {
+  const key = `${ev.total}:${ev.ev.length}`;
+  if (key === logKey) return;
+  logKey = key;
+  $("logCount").textContent = `${ev.total} since start · newest first`;
+  $("log").innerHTML = ev.ev.slice().reverse().map(([ms, code, v]) => {
+    const [name, detail] = (EVENTS[code] || (() => [code, String(v)]))(v);
+    return `<tr><td class="t">${fmtTime(ms)}</td><td>${name}</td><td>${detail}</td></tr>`;
+  }).join("") || `<tr><td class="t">—</td><td>No events yet</td><td></td></tr>`;
+}
+
+const NUMS = ["prox_on", "prox_off", "tof_mm", "crit_mm", "drop_mm", "mute_s", "sound_db", "calm_s"],
+  FLAGS = ["vib", "leds", "fall", "batt", "sound", "hold", "voice"];
+let settingsDirty = false;
+document.querySelectorAll("#settings input").forEach((i) => i.addEventListener("input", () => { settingsDirty = true; $("settingsMsg").textContent = "Unsaved changes."; }));
+function renderSettings(c) {
+  if (settingsDirty) return;
+  /* Older firmware lacks some settings: disable those fields. */
+  for (const k of NUMS) { $(k).disabled = c[k] === undefined; $(k).value = c[k] ?? ""; }
+  for (const k of FLAGS) { $(k).disabled = c[k] === undefined; $(k).checked = !!c[k]; }
+  if (c.paired !== undefined) {
+    const w = c.pair_s < 0 ? "No phone is paired yet, so any phone can pair now (first setup)." :
+      c.pair_s > 0 ? `Pairing is open for ${c.pair_s} more seconds.` : "Pairing is closed. Hold the Cane's button 5 s to allow a new phone.";
+    $("secStatus").textContent = `${c.paired} paired device${c.paired === 1 ? "" : "s"}. ${w} ` +
+      "Chrome's “Pair” button only lets Chrome connect; this phone is paired only after Android asked for the passkey.";
+  }
+  if (!saving) $("settingsMsg").textContent = c.seq ? `Last command: ${c.last} → ${c.result ? errText(c.result) : "done"}` : "Loaded from the Cane.";
+}
+
+/* Write a command, then wait until the Cane's command counter moves on.
+ * Resolves to the finished state, or throws if it never completes. */
+async function write(charKey, text) {
+  if (!chars[charKey]) throw new Error("not supported by this firmware");
+  const before = (await readJson(charKey)).seq;
+  for (let attempt = 0; ; attempt++) {
+    try { await gatt(() => chars[charKey].writeValueWithResponse(enc.encode(text))); break; }
+    catch (e) { if (attempt >= 14) throw e; await new Promise((r) => setTimeout(r, 150)); } /* busy: retry */
+  }
+  if (rec) rec.mark = rec.mark ? `${rec.mark} | ${text}` : text;
+  for (let i = 0; i < 25; i++) {
+    await new Promise((r) => setTimeout(r, 120));
+    const j = await readJson(charKey);
+    if (j.seq !== before && !j.busy) { last[charKey] = j; return j; }
+  }
+  throw new Error("the Cane did not finish the command");
+}
+async function control(text) { return (await write("control", text)).result; }
+let saving = false;
+$("settings").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  saving = true; $("save").disabled = true;
+  const c = last.control || {};
+  const changes = [];
+  for (const k of NUMS) { if (c[k] === undefined) continue; const v = Math.round(Number($(k).value)); if (v !== c[k]) changes.push([k, v]); }
+  for (const k of FLAGS) { if (c[k] === undefined) continue; const v = $(k).checked ? 1 : 0; if (v !== c[k]) changes.push([k, v]); }
+  /* Paired limits (alert above clear, very close below ahead) are checked on
+   * each write, so a value refused for ordering is retried after the others. */
+  let failed = [];
+  try {
+    for (let pass = 0; pass < 2 && changes.length; pass++) {
+      const retry = [];
+      for (const [k, v] of changes) {
+        $("settingsMsg").textContent = `Saving ${k}…`;
+        if (await control(`set ${k} ${v}`)) retry.push([k, v]);
+      }
+      changes.splice(0, changes.length, ...retry);
+    }
+    failed = changes.map(([k]) => k);
+    $("settingsMsg").textContent = failed.length ? `Not saved: ${failed.join(", ")}. Check the limits shown under each field.` : "Saved on the Cane.";
+  } catch (err) { $("settingsMsg").textContent = "Could not save: " + explain(err); }
+  settingsDirty = false; saving = false; $("save").disabled = false;
+});
+$("defaults").addEventListener("click", async () => {
+  settingsDirty = false; saving = true;
+  try { await control("defaults"); $("settingsMsg").textContent = "Defaults restored."; }
+  catch (e) { $("settingsMsg").textContent = "Could not restore: " + e.message; }
+  saving = false;
+});
+document.querySelectorAll("[data-ctl]").forEach((b) => b.addEventListener("click", async () => {
+  try { const r = await control(b.dataset.ctl); if (r) showBanner(`“${b.textContent}” failed: ${errText(r)}`, true); }
+  catch (e) { showBanner(`“${b.textContent}” failed: ${explain(e)}`, true); }
+}));
+document.querySelectorAll("[data-out]").forEach((b) => b.addEventListener("click", async () => {
+  try {
+    /* "a | b | c" sends commands in order and stops at the first failure. */
+    for (const cmd of b.dataset.out.split("|").map((c) => c.trim()).filter(Boolean)) {
+      const j = await write("outputs", cmd);
+      if (j && j.result) { showBanner(`“${b.textContent}” failed: ${errText(j.result)}`, true); break; }
+    }
+    render();
+  }
+  catch (e) { showBanner(`“${b.textContent}” failed: ${explain(e)}`, true); }
+}));
+
+/* ---- charts: last 60 s, one scale per chart, threshold line ---- */
+function pushHist(h, v) { h.push(v); if (h.length > 240) h.shift(); }
+function drawChart(cv, data, lo, hi, line) {
+  const ctx = cv.getContext("2d"), W = cv.width, H = cv.height, css = getComputedStyle(document.documentElement);
+  ctx.clearRect(0, 0, W, H);
+  const y = (v) => H - 4 - ((v - lo) / Math.max(hi - lo, 1)) * (H - 8);
+  ctx.strokeStyle = css.getPropertyValue("--rule"); ctx.lineWidth = 1;
+  for (const f of [0.25, 0.5, 0.75]) { ctx.beginPath(); ctx.moveTo(0, H * f); ctx.lineTo(W, H * f); ctx.stroke(); }
+  if (line != null) {
+    ctx.setLineDash([6, 5]); ctx.strokeStyle = css.getPropertyValue("--warn"); ctx.beginPath();
+    ctx.moveTo(0, y(line)); ctx.lineTo(W, y(line)); ctx.stroke(); ctx.setLineDash([]);
+  }
+  if (data.length < 2) return;
+  const x = (i) => W - (data.length - 1 - i) * (W / 239);
+  ctx.beginPath(); ctx.moveTo(x(0), H);
+  data.forEach((v, i) => ctx.lineTo(x(i), y(v))); ctx.lineTo(x(data.length - 1), H); ctx.closePath();
+  ctx.globalAlpha = 0.15; ctx.fillStyle = css.getPropertyValue("--accent"); ctx.fill(); ctx.globalAlpha = 1;
+  ctx.beginPath(); data.forEach((v, i) => i ? ctx.lineTo(x(i), y(v)) : ctx.moveTo(x(i), y(v)));
+  ctx.strokeStyle = css.getPropertyValue("--accent"); ctx.lineWidth = 2; ctx.stroke();
+  const lx = x(data.length - 1), ly = y(data[data.length - 1]);
+  ctx.beginPath(); ctx.arc(lx - 3, ly, 3.5, 0, Math.PI * 2); ctx.fillStyle = css.getPropertyValue("--accent"); ctx.fill();
+}
+
+/* ---- test session recording (CSV to this computer) ---- */
+const COLS = ["pc_time", "t_s", "note", "up_ms", "mode", "alert", "alert_ms", "mute_ms", "near", "prox_counts", "prox_err",
+  "fwd_mm", "fwd_err", "down_mm", "down_err", "falls", "accel_mg", "tilt_deg", "lying", "moving", "imu_err", "batt_mv", "batt_err",
+  "tof_err", "alerts", "events", "reset", "motor", "ind1", "ind2", "ind3", "fw"];
+let rec = null;
+const cell = (v) => v == null ? "" : (/[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v));
+function recordRow() {
+  if (!rec || !last.state) return;
+  const s = last.state, now = Date.now();
+  const r = { pc_time: new Date(now).toISOString(), t_s: ((now - rec.start) / 1000).toFixed(2), note: rec.mark,
+    up_ms: s.up_ms, mode: s.mode, alert: s.alert, alert_ms: s.alert_ms, mute_ms: s.mute_ms, near: s.near.on ? 1 : 0,
+    prox_counts: s.near.counts, prox_err: s.near.err, fwd_mm: s.forward.mm, fwd_err: s.forward.err, down_mm: s.down.mm,
+    down_err: s.down.err, falls: s.fall.n, accel_mg: s.motion.mg, tilt_deg: s.motion.tilt, lying: s.motion.lying ? 1 : 0, moving: s.motion.moving ? 1 : 0, imu_err: s.motion.err,
+    batt_mv: s.battery.mv, batt_err: s.battery.err, tof_err: s.health.tof, alerts: s.alerts, events: last.events ? last.events.total : "",
+    reset: `${s.reset}${s.lost === 1 ? " power-lost" : ""}`, motor: s.out.motor ? 1 : 0, ind1: s.out.ind[0], ind2: s.out.ind[1], ind3: s.out.ind[2],
+    fw: last.control ? last.control.fw : "" };
+  rec.mark = "";
+  rec.rows.push(COLS.map((k) => cell(r[k])).join(","));
+  $("recTag").textContent = `recording · ${Math.max(0, Math.ceil((rec.end - now) / 1000))} s left · ${rec.rows.length} rows`;
+  if (now >= rec.end) stopRecording();
+}
+$("recStart").addEventListener("click", () => {
+  const stamp = new Date().toISOString().replace(/[-:]/g, "").replace("T", "_").slice(0, 15);
+  rec = { rows: [], start: Date.now(), end: Date.now() + 120000, mark: "start", file: `console_${stamp}.csv` };
+  $("recStart").disabled = true; $("recStop").disabled = false; $("mark").disabled = false;
+});
+$("recStop").addEventListener("click", () => stopRecording());
+function addMark() { if (!rec) return; const t = $("markText").value.trim() || "note"; rec.mark = rec.mark ? `${rec.mark} | ${t}` : t; $("markText").value = ""; }
+$("mark").addEventListener("click", addMark);
+$("markText").addEventListener("keydown", (e) => { if (e.key === "Enter") addMark(); });
+async function stopRecording() {
+  if (!rec) return;
+  const r = rec; rec = null;
+  $("recStart").disabled = !(device && device.gatt.connected); $("recStop").disabled = true; $("mark").disabled = true;
+  const csv = COLS.join(",") + "\n" + r.rows.join("\n") + "\n";
+  const url = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+  const link = `<a href="${url}" download="${r.file}">download a copy</a>`;
+  try {
+    const res = await fetch(`/upload?name=${encodeURIComponent(r.file)}`, { method: "POST", body: csv, headers: { "Content-Type": "text/csv" } });
+    if (!res.ok) throw new Error(`server said ${res.status}`);
+    $("recTag").textContent = "saved";
+    $("recNote").innerHTML = `Saved ${r.rows.length} rows as <b>${await res.text()}</b>, or ${link}.`;
+  } catch (e) {
+    $("recTag").textContent = "not saved to the computer";
+    $("recNote").innerHTML = `Could not save on the computer (${e.message}). You can ${link}.`;
+  }
+}
+</script>
+</body>
+</html>
