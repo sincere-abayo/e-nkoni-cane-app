@@ -97,7 +97,7 @@
   section.panel h2 small { font: 500 .78rem/1 var(--mono); color: var(--muted); }
   .note { color: var(--muted); font-size: .88rem; margin: 0; max-width: 70ch; }
 
-  .hazards { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+  .hazards { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); }
   .hz { border: 1px solid var(--rule); border-radius: 10px; padding: 12px 14px; display: grid; gap: 4px; align-content: start; }
   .hz .name { font: 600 .74rem/1.2 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
   .hz .value { font-size: 1.5rem; font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -152,9 +152,58 @@
   .rec-line input { flex: 1 1 200px; min-width: 0; font: inherit; padding: 9px 10px; border-radius: 8px; border: 1px solid var(--rule); background: var(--paper); color: var(--ink); }
   .rec-line a { color: var(--accent); font-weight: 700; }
 
+  /* Tabs (sticky at the top while scrolling). */
+  .tabs {
+    position: sticky; top: 0; z-index: 5; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none;
+    background: var(--paper); padding: 8px 0; border-bottom: 1px solid var(--rule);
+  }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tabs button {
+    border: 0; border-radius: 999px; background: transparent; color: var(--muted); padding: 10px 16px;
+    font-size: 1rem; white-space: nowrap; flex: 0 0 auto; min-height: 44px;
+  }
+  .tabs button[aria-selected="true"] { background: var(--accent); color: var(--accent-ink); }
+  .tabs button:not([aria-selected="true"]):hover { background: var(--off-bg); color: var(--ink); }
+  .tabs .count { font: 600 .72rem/1 var(--mono); padding: 3px 6px; border-radius: 999px; background: var(--off-bg); color: var(--muted); margin-left: 4px; }
+  .tabs .count:empty { display: none; }
+  .pane { display: grid; gap: 20px; }
+  section.panel h2 { flex-wrap: wrap; }
+  .mini { padding: 4px 10px; border-radius: 999px; background: var(--off-bg); color: var(--off); }
+  .mini b { color: inherit; }
+  .mini[data-mode="ready"] { background: var(--ok-bg); color: var(--ok); }
+  .mini[data-mode="limited"] { background: var(--warn-bg); color: var(--warn); }
+  .mini[data-mode="fault"], .mini[data-level="critical"] { background: var(--bad-bg); color: var(--bad); }
+  .mini[data-level="obstacle"], .mini[data-level="fall"] { background: var(--warn-bg); color: var(--warn); }
+  .pane[hidden] { display: none; }
+  .pane > .cols { margin: 0; }
+  h3.subh { grid-column: 1 / -1; margin: 10px 0 0; font: 600 .74rem/1 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding-top: 12px; border-top: 1px solid var(--rule); }
+  h3.subh:first-child { border-top: 0; padding-top: 0; margin-top: 0; }
+  .log-wrap.tall { max-height: 62vh; }
+  .brand .sub { display: inline-flex; align-items: center; gap: 8px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--off); flex: 0 0 auto; }
+  body[data-conn="on"] .dot { background: var(--ok); box-shadow: 0 0 0 4px var(--ok-bg); }
+  body[data-conn="busy"] .dot { background: var(--warn); }
+  .banner { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; }
+  .banner.good { background: var(--ok-bg); }
+  .banner .close { border: 0; background: transparent; color: inherit; padding: 0 4px; font-size: 1.4rem; line-height: 1; }
+  select { font: inherit; padding: 8px 10px; border: 1px solid var(--rule); border-radius: 8px; background: var(--paper); color: var(--ink); }
+  .field input[type=text] { font: inherit; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--rule); background: var(--paper); color: var(--ink); width: 100%; }
+  button, .tabs button { min-height: 44px; }
+
   @media (max-width: 900px) {
     .cols, .band { grid-template-columns: minmax(0, 1fr); }
     .band .mode { font-size: 1.9rem; }
+  }
+  @media (max-width: 560px) {
+    body { font-size: 16px; }
+    .band { padding: 16px; gap: 10px; }
+    .band .mode { font-size: 1.55rem; }
+    .alert-box .what { font-size: 1.25rem; }
+    .band .explain { font-size: .9rem; }
+    section.panel { padding: 14px; }
+    .meta { font-size: .72rem; }
+    .tabs button { padding: 10px 11px; font-size: .92rem; }
+    header.top { padding-block: 12px 4px; }
   }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
@@ -164,36 +213,45 @@
   <header class="top">
     <div class="brand">
       <h1>Cane Console</h1>
-      <span class="sub" id="subtitle">E-NKONI white cane · not connected</span>
+      <span class="sub"><span class="dot" aria-hidden="true"></span><span id="subtitle">E-NKONI white cane · not connected</span></span>
     </div>
     <div class="actions">
       <button id="connect" class="primary">Connect to Cane</button>
     </div>
   </header>
   <div class="meta" id="meta">
+    <span class="mini" id="mini" data-mode="none" data-level="off"><b id="modeMini">Not connected</b> · <b id="alertMini">no alert</b></span>
     <span>Firmware <b id="fw">—</b></span>
     <span>Running <b id="uptime">—</b></span>
     <span>Last restart <b id="reset">—</b></span>
     <span>Updated <b id="updated">—</b></span>
   </div>
 
-  <div id="banner" class="banner" hidden></div>
+  <div id="banner" class="banner" role="status" hidden><span id="bannerText"></span><button type="button" class="close" id="bannerClose" aria-label="Dismiss message">×</button></div>
 
-  <section class="band" id="band" data-mode="none" aria-live="polite">
-    <div>
-      <div class="label">Cane mode</div>
-      <div class="mode" id="mode">Not connected</div>
-      <p class="explain" id="modeExplain">Switch the Cane on, keep it within a few metres, then press “Connect to Cane”.</p>
-    </div>
-    <div class="alert-box" id="alertBox" data-level="off">
-      <div class="label">Current alert</div>
-      <div class="what" id="alert">—</div>
-      <div class="detail" id="alertDetail">Alerts appear here as the Cane raises them.</div>
-    </div>
-  </section>
 
-  <div class="cols">
-    <div class="stack">
+
+  <nav class="tabs" role="tablist" aria-label="Console sections">
+    <button role="tab" id="tab-live" aria-controls="pane-live" data-tab="live">Live</button>
+    <button role="tab" id="tab-voice" aria-controls="pane-voice" data-tab="voice">Voice</button>
+    <button role="tab" id="tab-settings" aria-controls="pane-settings" data-tab="settings">Settings</button>
+    <button role="tab" id="tab-activity" aria-controls="pane-activity" data-tab="activity">Activity <span class="count" id="tabLogCount"></span></button>
+    <button role="tab" id="tab-tools" aria-controls="pane-tools" data-tab="tools">Tools</button>
+  </nav>
+
+  <div class="pane" role="tabpanel" id="pane-live" aria-labelledby="tab-live">
+    <section class="band" id="band" data-mode="none" aria-live="polite">
+      <div>
+        <div class="label">Cane mode</div>
+        <div class="mode" id="mode">Not connected</div>
+        <p class="explain" id="modeExplain">Switch the Cane on, keep it within a few metres, then press “Connect to Cane”.</p>
+      </div>
+      <div class="alert-box" id="alertBox" data-level="off">
+        <div class="label">Current alert</div>
+        <div class="what" id="alert">—</div>
+        <div class="detail" id="alertDetail">Alerts appear here as the Cane raises them.</div>
+      </div>
+    </section>
       <section class="panel">
         <h2>What the Cane senses <small>10 readings a second</small></h2>
         <div class="hazards">
@@ -231,34 +289,138 @@
           </div>
         </div>
       </section>
+    <div class="cols">
+        <section class="panel">
+          <h2>Health <small id="healthSummary">—</small></h2>
+          <div class="health" id="health"></div>
+        </section>
+        <section class="panel">
+          <h2>Beacons <small id="beaconSummary">—</small></h2>
+          <div class="log-wrap">
+            <table>
+              <thead><tr><th>Beacon</th><th>Signal</th><th>Heard</th><th>Readings</th></tr></thead>
+              <tbody id="beacons"><tr><td colspan="4">Connect to see the Beacons the Cane hears on long range.</td></tr></tbody>
+            </table>
+          </div>
+        </section>
+    </div>
+  </div>
 
-      <section class="panel">
-        <h2>Health <small id="healthSummary">—</small></h2>
-        <div class="health" id="health"></div>
+  <div class="pane" role="tabpanel" id="pane-voice" aria-labelledby="tab-voice" hidden>
+      <section class="panel" id="profilePanel">
+        <h2>User profile <small>who uses this Cane · paired phones only</small></h2>
+        <form class="settings" id="profileForm" onsubmit="return false">
+          <div class="field"><label for="pName">Name</label><input id="pName" type="text" maxlength="24" autocomplete="off"><span class="hint">Up to 24 letters. Record how it is said in Audio clips.</span></div>
+          <div class="field"><label for="pAge">Age</label><input id="pAge" type="number" min="0" max="120" placeholder="not given"><span class="hint">Years.</span></div>
+          <div class="field"><label for="pGender">Gender</label><select id="pGender"><option value="-">Not given</option><option value="f">Female</option><option value="m">Male</option></select></div>
+          <div class="field"><label for="pLang">Language</label><select id="pLang"><option value="en">English</option><option value="rw">Kinyarwanda</option><option value="fr">French</option></select><span class="hint">Of every phrase the Cane speaks.</span></div>
+          <div class="field"><label for="pChild">Child under age</label><input id="pChild" type="number" min="1" max="18"><span class="hint">Default 13.</span></div>
+        </form>
+        <div class="actions"><button id="pSave" disabled>Save profile</button> <span class="note" id="pStatus">Connect to see the profile.</span></div>
+        <p class="note">The Cane speaks in this language and picks the recordings meant for this user: a child's version under the age above, else a woman's or man's version, else the one for everyone. Without a recording in this language it beeps. The profile is personal: only paired phones can read or change it, and it is never broadcast.</p>
       </section>
+      <section class="panel" id="clipsPanel">
+        <h2>Audio clips <small>stored on the Cane, played in the headphones</small></h2>
+        <div class="group">
+          <span class="label">On the Cane</span>
+          <table class="clips"><tbody id="clipList"><tr><td>Connect to see the stored clips.</td></tr></tbody></table>
+          <div class="actions"><button id="clipStop" disabled>Stop playing</button></div>
+        </div>
+        <div class="group">
+          <span class="label">Add an English sample</span>
+          <div class="actions" id="sampleButtons"></div>
+        </div>
+        <div class="group">
+          <span class="label">Upload a recording (any audio file the phone can play)</span>
+          <div class="row">
+            <input type="file" id="clipFile" accept="audio/*">
+            <label>Phrase <select id="clipKey"></select></label>
+            <label>Language <select id="clipLang"><option value="en">English</option><option value="rw">Kinyarwanda</option><option value="fr">French</option></select></label>
+            <label>For <select id="clipAud"><option value="a">Everyone</option><option value="f">Women</option><option value="m">Men</option><option value="c">Children</option></select></label>
+            <input type="text" id="clipName" maxlength="16" placeholder="Name (up to 16 letters)" hidden>
+            <label>Slot <select id="clipSlot"></select></label>
+            <button id="clipUpload" disabled>Upload</button>
+          </div>
+        </div>
+        <div class="group" id="clipProgressBox" hidden>
+          <span class="label" id="clipProgressText">Uploading…</span>
+          <progress id="clipProgress" max="1" value="0"></progress>
+        </div>
+        <p class="note"><strong>Spoken alerts:</strong> choose the phrase, its language and who it is for; the Cane plays the one that fits its user profile. “Obstacle ahead” (new obstacle, then distance beeps), “Step down” (possible drop), “Cane fell”, “Hello” and the user's name (at start-up, before the result), “Cane ready” and “Near range only” (self-test, long press), “Low battery”, “Beacon nearby”. The name is recorded once and used in every language. Without a matching clip the Cane beeps as before. The same phrase is not repeated within 10 s. A very close object always uses the fast beeps.</p>
+        <p class="note">Clips are converted on the phone to speech quality (15.6 kHz, 8-bit) and checked after upload; up to 64 clips of up to 16 s each. Upload while the Cane is still: an upload pauses other sounds.</p>
+      </section>
+  </div>
 
+  <div class="pane" role="tabpanel" id="pane-settings" aria-labelledby="tab-settings" hidden>
       <section class="panel">
-        <h2>Beacons <small id="beaconSummary">—</small></h2>
-        <div class="log-wrap">
-          <table>
-            <thead><tr><th>Beacon</th><th>Signal</th><th>Heard</th><th>Readings</th></tr></thead>
-            <tbody id="beacons"><tr><td colspan="4">Connect to see the Beacons the Cane hears on long range.</td></tr></tbody>
-          </table>
+        <h2>Settings <small>saved on the Cane</small></h2>
+        <form class="settings" id="settings">
+          <h3 class="subh">Alert distances</h3>
+          <div class="field"><label for="prox_on">Near-object alert at</label><input id="prox_on" type="number" min="20" max="4095" step="10"><span class="hint">Proximity counts (20–4095). Finger near the board read about 300–400.</span></div>
+          <div class="field"><label for="prox_off">Clears below</label><input id="prox_off" type="number" min="10" max="4095" step="10"><span class="hint">Must be lower than the alert level.</span></div>
+          <div class="field"><label for="tof_mm">Obstacle ahead within</label><input id="tof_mm" type="number" min="100" max="4000" step="50"><span class="hint">Millimetres, distance sensor 1.</span></div>
+          <div class="field"><label for="crit_mm">Very close within</label><input id="crit_mm" type="number" min="50" max="2000" step="50"><span class="hint">Millimetres. Fast hazard pattern.</span></div>
+          <div class="field"><label for="drop_mm">Possible drop beyond</label><input id="drop_mm" type="number" min="300" max="4000" step="50"><span class="hint">Millimetres, distance sensor 2.</span></div>
+          <div class="field"><label for="mute_s">Mute lasts</label><input id="mute_s" type="number" min="0" max="120" step="1"><span class="hint">Seconds, after a short button press.</span></div>
+          <h3 class="subh">Features</h3>
+          <label class="toggle"><input id="vib" type="checkbox"> Vibration alerts</label>
+          <label class="toggle"><input id="leds" type="checkbox"> Indicator lights</label>
+          <label class="toggle"><input id="fall" type="checkbox"> Fall detection</label>
+          <label class="toggle"><input id="batt" type="checkbox"> Low-battery alerts</label>
+          <label class="toggle"><input id="sound" type="checkbox"> Headphone sounds</label>
+          <label class="toggle"><input id="voice" type="checkbox"> Spoken alerts (uses the recordings in the Voice tab)</label>
+          <label class="toggle"><input id="hold" type="checkbox"> Keep headphones ready all the time (off: only when something approaches; needs a battery)</label>
+          <h3 class="subh">Sound</h3>
+          <div class="field"><label for="sound_db">Headphone volume</label><input id="sound_db" type="number" min="-40" max="0" step="1"><span class="hint">dB, −40 (quiet) to 0 (loudest).</span></div>
+          <div class="field"><label for="calm_s">Calm repeats after</label><input id="calm_s" type="number" min="0" max="60" step="1"><span class="hint">Seconds of an unchanged obstacle while standing still before beeps slow down; 0 = never.</span></div>
+          <div class="form-actions">
+            <button type="submit" class="primary" id="save" disabled>Save settings</button>
+            <button type="button" id="defaults" disabled>Restore defaults</button>
+            <span class="msg" id="settingsMsg">Connect to load the Cane’s settings.</span>
+          </div>
+        </form>
+        <p class="note">Low-battery alerts start switched off because the battery reading is not yet reliable.</p>
+      </section>
+      <section class="panel">
+        <h2>Pairing and security <small id="pairSummary">who may change this Cane</small></h2>
+        <div class="group" id="securityBox">
+          <p class="note" id="secStatus">Connect to see the pairing status.</p>
+          <div class="row">
+            <button data-ctl="pairing">Allow a new phone (2 min)</button>
+            <input type="text" id="newPasskey" inputmode="numeric" maxlength="6" placeholder="New 6-digit passkey">
+            <button id="setPasskey">Change passkey</button>
+            <button id="forget">Forget all paired phones</button>
+          </div>
+          <p class="note">Anyone may read the Cane's status, but changing settings, clips, tests or firmware needs a paired phone. Pairing asks for the passkey (default <strong>123456</strong>: change it). A new phone can pair only while nothing is paired yet, or for 2 minutes after you hold the Cane's button for 5 seconds (rising four-note sound).</p>
         </div>
       </section>
+  </div>
 
+  <div class="pane" role="tabpanel" id="pane-activity" aria-labelledby="tab-activity" hidden>
       <section class="panel">
         <h2>Event log <small id="logCount">—</small></h2>
-        <div class="log-wrap">
+        <div class="log-wrap tall">
           <table>
             <thead><tr><th>Time</th><th>Event</th><th>Detail</th></tr></thead>
             <tbody id="log"><tr><td class="t">—</td><td>Connect to see what the Cane has done since it started.</td><td></td></tr></tbody>
           </table>
         </div>
       </section>
-    </div>
+      <section class="panel">
+        <h2>Test session <small id="recTag">not recording</small></h2>
+        <div class="rec-line">
+          <button id="recStart" disabled>Record 2 minutes</button>
+          <button id="recStop" disabled>Stop and save</button>
+        </div>
+        <div class="rec-line">
+          <input id="markText" placeholder="What are you testing? e.g. hand 10 cm from the board">
+          <button id="mark" disabled>Add note</button>
+        </div>
+        <p class="note" id="recNote">Saves a CSV of every reading to this computer (web/cane-console/recordings), with your notes and every button you press.</p>
+      </section>
+  </div>
 
-    <div class="stack">
+  <div class="pane" role="tabpanel" id="pane-tools" aria-labelledby="tab-tools" hidden>
       <section class="panel">
         <h2>Try it <small id="cmdState">—</small></h2>
         <div class="group">
@@ -315,107 +477,10 @@
         <p class="note">Vibration buttons work only while Vibration alerts is on in Settings. Without a battery, keep it off: the motor drops the Cane's power.</p>
         <p class="note">How to test without the app: bring a hand close to the right end of the board for an obstacle alert. Let the cane tip over onto the floor for a fall; lay it down gently and it only logs "Set down". Button: one short press mutes (press again to unmute), a quick double press tells what is ahead (one beep per half metre, or a high tone if something is very near, a low tone if clear), and holding it for 2 seconds gives the status sound.</p>
       </section>
-
-      <section class="panel" id="profilePanel">
-        <h2>User profile <small>who uses this Cane · paired phones only</small></h2>
-        <form class="settings" id="profileForm" onsubmit="return false">
-          <div class="field"><label for="pName">Name</label><input id="pName" type="text" maxlength="24" autocomplete="off"><span class="hint">Up to 24 letters. Record how it is said in Audio clips.</span></div>
-          <div class="field"><label for="pAge">Age</label><input id="pAge" type="number" min="0" max="120" placeholder="not given"><span class="hint">Years.</span></div>
-          <div class="field"><label for="pGender">Gender</label><select id="pGender"><option value="-">Not given</option><option value="f">Female</option><option value="m">Male</option></select></div>
-          <div class="field"><label for="pLang">Language</label><select id="pLang"><option value="en">English</option><option value="rw">Kinyarwanda</option><option value="fr">French</option></select><span class="hint">Of every phrase the Cane speaks.</span></div>
-          <div class="field"><label for="pChild">Child under age</label><input id="pChild" type="number" min="1" max="18"><span class="hint">Default 13.</span></div>
-        </form>
-        <div class="actions"><button id="pSave" disabled>Save profile</button> <span class="note" id="pStatus">Connect to see the profile.</span></div>
-        <p class="note">The Cane speaks in this language and picks the recordings meant for this user: a child's version under the age above, else a woman's or man's version, else the one for everyone. Without a recording in this language it beeps. The profile is personal: only paired phones can read or change it, and it is never broadcast.</p>
-      </section>
-
-      <section class="panel" id="clipsPanel">
-        <h2>Audio clips <small>stored on the Cane, played in the headphones</small></h2>
-        <div class="group">
-          <span class="label">On the Cane</span>
-          <table class="clips"><tbody id="clipList"><tr><td>Connect to see the stored clips.</td></tr></tbody></table>
-          <div class="actions"><button id="clipStop" disabled>Stop playing</button></div>
-        </div>
-        <div class="group">
-          <span class="label">Add an English sample</span>
-          <div class="actions" id="sampleButtons"></div>
-        </div>
-        <div class="group">
-          <span class="label">Add your own (any audio file the phone can play)</span>
-          <div class="row">
-            <input type="file" id="clipFile" accept="audio/*">
-            <label>Phrase <select id="clipKey"></select></label>
-            <label>Language <select id="clipLang"><option value="en">English</option><option value="rw">Kinyarwanda</option><option value="fr">French</option></select></label>
-            <label>For <select id="clipAud"><option value="a">Everyone</option><option value="f">Women</option><option value="m">Men</option><option value="c">Children</option></select></label>
-            <input type="text" id="clipName" maxlength="16" placeholder="Name (up to 16 letters)" hidden>
-            <label>Slot <select id="clipSlot"></select></label>
-            <button id="clipUpload" disabled>Upload</button>
-          </div>
-        </div>
-        <div class="group" id="clipProgressBox" hidden>
-          <span class="label" id="clipProgressText">Uploading…</span>
-          <progress id="clipProgress" max="1" value="0"></progress>
-        </div>
-        <p class="note"><strong>Spoken alerts:</strong> choose the phrase, its language and who it is for; the Cane plays the one that fits its user profile. “Obstacle ahead” (new obstacle, then distance beeps), “Step down” (possible drop), “Cane fell”, “Hello” and the user's name (at start-up, before the result), “Cane ready” and “Near range only” (self-test, long press), “Low battery”, “Beacon nearby”. The name is recorded once and used in every language. Without a matching clip the Cane beeps as before. The same phrase is not repeated within 10 s. A very close object always uses the fast beeps.</p>
-        <p class="note">Clips are converted on the phone to speech quality (15.6 kHz, 8-bit) and checked after upload; up to 64 clips of up to 16 s each. Upload while the Cane is still: an upload pauses other sounds.</p>
-      </section>
-
-      <section class="panel">
-        <h2>Settings <small>saved on the Cane</small></h2>
-        <form class="settings" id="settings">
-          <div class="field"><label for="prox_on">Near-object alert at</label><input id="prox_on" type="number" min="20" max="4095" step="10"><span class="hint">Proximity counts (20–4095). Finger near the board read about 300–400.</span></div>
-          <div class="field"><label for="prox_off">Clears below</label><input id="prox_off" type="number" min="10" max="4095" step="10"><span class="hint">Must be lower than the alert level.</span></div>
-          <div class="field"><label for="tof_mm">Obstacle ahead within</label><input id="tof_mm" type="number" min="100" max="4000" step="50"><span class="hint">Millimetres, distance sensor 1.</span></div>
-          <div class="field"><label for="crit_mm">Very close within</label><input id="crit_mm" type="number" min="50" max="2000" step="50"><span class="hint">Millimetres. Fast hazard pattern.</span></div>
-          <div class="field"><label for="drop_mm">Possible drop beyond</label><input id="drop_mm" type="number" min="300" max="4000" step="50"><span class="hint">Millimetres, distance sensor 2.</span></div>
-          <div class="field"><label for="mute_s">Mute lasts</label><input id="mute_s" type="number" min="0" max="120" step="1"><span class="hint">Seconds, after a short button press.</span></div>
-          <label class="toggle"><input id="vib" type="checkbox"> Vibration alerts</label>
-          <label class="toggle"><input id="leds" type="checkbox"> Indicator lights</label>
-          <label class="toggle"><input id="fall" type="checkbox"> Fall detection</label>
-          <label class="toggle"><input id="batt" type="checkbox"> Low-battery alerts</label>
-          <label class="toggle"><input id="sound" type="checkbox"> Headphone sounds</label>
-          <label class="toggle"><input id="voice" type="checkbox"> Spoken alerts (uses the clips named below)</label>
-          <label class="toggle"><input id="hold" type="checkbox"> Keep headphones ready all the time (off: only when something approaches; needs a battery)</label>
-          <div class="field"><label for="sound_db">Headphone volume</label><input id="sound_db" type="number" min="-40" max="0" step="1"><span class="hint">dB, −40 (quiet) to 0 (loudest).</span></div>
-          <div class="field"><label for="calm_s">Calm repeats after</label><input id="calm_s" type="number" min="0" max="60" step="1"><span class="hint">Seconds of an unchanged obstacle while standing still before beeps slow down; 0 = never.</span></div>
-          <div class="form-actions">
-            <button type="submit" class="primary" id="save" disabled>Save settings</button>
-            <button type="button" id="defaults" disabled>Restore defaults</button>
-            <span class="msg" id="settingsMsg">Connect to load the Cane’s settings.</span>
-          </div>
-        </form>
-        <p class="note">Low-battery alerts start switched off because the battery reading is not yet reliable.</p>
-        <div class="group" id="securityBox">
-          <span class="label">Security · who may change this Cane</span>
-          <p class="note" id="secStatus">Connect to see the pairing status.</p>
-          <div class="row">
-            <button data-ctl="pairing">Allow a new phone (2 min)</button>
-            <input type="text" id="newPasskey" inputmode="numeric" maxlength="6" placeholder="New 6-digit passkey">
-            <button id="setPasskey">Change passkey</button>
-            <button id="forget">Forget all paired phones</button>
-          </div>
-          <p class="note">Anyone may read the Cane's status, but changing settings, clips, tests or firmware needs a paired phone. Pairing asks for the passkey (default <strong>123456</strong>: change it). A new phone can pair only while nothing is paired yet, or for 2 minutes after you hold the Cane's button for 5 seconds (rising four-note sound).</p>
-        </div>
-      </section>
-
-      <section class="panel">
-        <h2>Test session <small id="recTag">not recording</small></h2>
-        <div class="rec-line">
-          <button id="recStart" disabled>Record 2 minutes</button>
-          <button id="recStop" disabled>Stop and save</button>
-        </div>
-        <div class="rec-line">
-          <input id="markText" placeholder="What are you testing? e.g. hand 10 cm from the board">
-          <button id="mark" disabled>Add note</button>
-        </div>
-        <p class="note" id="recNote">Saves a CSV of every reading to this computer (web/cane-console/recordings), with your notes and every button you press.</p>
-      </section>
-
       <details class="panel">
         <summary>Raw data (for developers)</summary>
         <pre id="raw">—</pre>
       </details>
-    </div>
   </div>
 </div>
 
@@ -494,7 +559,41 @@ function resetText(flags) {
   const names = RESET_FLAGS.filter(([b]) => flags & b).map(([, n]) => n);
   return names.length ? names.join(" + ") : `flags 0x${flags.toString(16)}`;
 }
-function showBanner(text, bad) { const b = $("banner"); b.hidden = !text; b.textContent = text || ""; b.className = "banner" + (bad ? " bad" : ""); }
+let bannerTimer = null;
+/* Errors stay until dismissed; other messages clear themselves after 6 s. */
+function showBanner(text, bad) {
+  const b = $("banner");
+  clearTimeout(bannerTimer);
+  b.hidden = !text; $("bannerText").textContent = text || "";
+  b.className = "banner" + (bad ? " bad" : " good");
+  if (text && !bad) bannerTimer = setTimeout(() => { b.hidden = true; }, 6000);
+}
+$("bannerClose").addEventListener("click", () => { clearTimeout(bannerTimer); $("banner").hidden = true; });
+
+/* ---- tabs: remembered in the address (#voice) and across visits ---- */
+const TABS = [...document.querySelectorAll('[role="tab"]')];
+function showTab(name, focus) {
+  if (!TABS.some((t) => t.dataset.tab === name)) name = "live";
+  for (const t of TABS) {
+    const on = t.dataset.tab === name;
+    t.setAttribute("aria-selected", on); t.tabIndex = on ? 0 : -1;
+    $(t.getAttribute("aria-controls")).hidden = !on;
+    if (on && focus) t.focus();
+  }
+  try { localStorage.setItem("caneTab", name); } catch { /* private mode */ }
+  /* "#/voice", not "#voice": several tab names are also element ids. */
+  if (location.hash !== "#/" + name) history.replaceState(null, "", "#/" + name);
+}
+TABS.forEach((t, i) => {
+  t.addEventListener("click", () => showTab(t.dataset.tab));
+  t.addEventListener("keydown", (e) => {
+    const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+    if (d) { e.preventDefault(); showTab(TABS[(i + d + TABS.length) % TABS.length].dataset.tab, true); }
+  });
+});
+const hashTab = () => location.hash.replace(/^#\/?/, "");
+window.addEventListener("hashchange", () => showTab(hashTab()));
+showTab(hashTab() || (() => { try { return localStorage.getItem("caneTab"); } catch { return ""; } })() || "live");
 const fmtTime = (ms) => { const s = Math.floor(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
 
 if (!window.isSecureContext) {
@@ -508,6 +607,7 @@ if (!window.isSecureContext) {
 async function connect() {
   try {
     showBanner("");
+    document.body.dataset.conn = "busy";
     $("subtitle").textContent = "Choose E_NKONI_OTA in the list…";
     device = await navigator.bluetooth.requestDevice({ filters: [{ namePrefix: "E_NKONI" }], optionalServices: [SERVICE] });
     device.addEventListener("gattserverdisconnected", onDisconnected);
@@ -517,6 +617,7 @@ async function connect() {
     chars = {};
     for (const [k, u] of Object.entries(CHAR)) { try { chars[k] = await svc.getCharacteristic(u); } catch { /* older firmware */ } }
     if (!chars.state) showBanner("This Cane runs older firmware without the Cane application (needs 2.9.0 or newer). Only test functions are available.", true);
+    document.body.dataset.conn = "on";
     $("subtitle").textContent = `E-NKONI white cane · connected to ${device.name || "Cane"}`;
     $("connect").textContent = "Disconnect";
     for (const id of ["save", "defaults", "recStart"]) $(id).disabled = false;
@@ -527,6 +628,7 @@ async function connect() {
     loadProfile();
     tick = 0; poll(); timer = setInterval(poll, 250);
   } catch (e) {
+    document.body.dataset.conn = "off";
     $("subtitle").textContent = "E-NKONI white cane · not connected";
     if (e.name !== "NotFoundError") showBanner("Could not connect: " + e.message, true);
   }
@@ -534,11 +636,13 @@ async function connect() {
 function onDisconnected() {
   clearInterval(timer); timer = null;
   if (rec) { rec.mark = "DISCONNECTED"; recordRow(); stopRecording(); }
+  document.body.dataset.conn = "off";
   $("subtitle").textContent = "E-NKONI white cane · disconnected";
   $("connect").textContent = "Connect to Cane";
   for (const id of ["save", "defaults", "recStart", "clipStop", "clipUpload", "pSave"]) $(id).disabled = true;
   document.querySelectorAll("#sampleButtons button").forEach((b) => (b.disabled = true));
   $("band").dataset.mode = "none"; $("mode").textContent = "Disconnected";
+  $("mini").dataset.mode = "none"; $("mini").dataset.level = "off"; $("modeMini").textContent = "Disconnected"; $("alertMini").textContent = "no alert";
   $("modeExplain").textContent = "If the Cane restarted, the next connection shows why under “Last restart”.";
   showBanner("The Cane disconnected. Press “Connect to Cane” to reconnect.");
 }
@@ -795,6 +899,7 @@ function render() {
   $("band").dataset.mode = s.mode; $("mode").textContent = mName; $("modeExplain").textContent = mWhy;
   const [aName, aWhy] = ALERTS[s.alert] || [s.alert, ""];
   $("alertBox").dataset.level = s.alert; $("alert").textContent = aName;
+  $("mini").dataset.mode = s.mode; $("mini").dataset.level = s.alert; $("modeMini").textContent = mName; $("alertMini").textContent = s.alert === "none" ? "no alert" : aName;
   const parts = [];
   if (s.alert !== "none") parts.push(`for ${(s.alert_ms / 1000).toFixed(1)} s`);
   if (aWhy) parts.push(aWhy);
@@ -874,6 +979,7 @@ function renderLog(ev) {
   if (key === logKey) return;
   logKey = key;
   $("logCount").textContent = `${ev.total} since start · newest first`;
+  $("tabLogCount").textContent = ev.total;
   $("log").innerHTML = ev.ev.slice().reverse().map(([ms, code, v]) => {
     const [name, detail] = (EVENTS[code] || (() => [code, String(v)]))(v);
     return `<tr><td class="t">${fmtTime(ms)}</td><td>${name}</td><td>${detail}</td></tr>`;
