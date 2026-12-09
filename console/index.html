@@ -43,6 +43,7 @@
     color-scheme: dark;
   }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   html, body { margin: 0; }
   body {
     background: var(--paper); color: var(--ink); font: 17px/1.5 var(--sans);
@@ -123,6 +124,20 @@
   .clips td.a { text-align: right; white-space: nowrap; }
   .clips tr.playing td { background: var(--warn-bg); }
   progress { width: 100%; height: 10px; }
+  .recorder { border: 1px solid var(--rule); border-radius: 10px; padding: 14px; background: var(--paper); }
+  .recorder .row label { display: inline-flex; gap: 6px; align-items: center; font-weight: 700; font-size: .92rem; }
+  button.rec { border-color: var(--bad); color: var(--bad); }
+  button.rec.on { background: var(--bad); color: #fff; }
+  audio { width: 100%; }
+  table.check td, table.check th { text-align: center; }
+  table.check td:first-child, table.check th:first-child { text-align: left; }
+  table.check td.cell { cursor: pointer; font-weight: 700; }
+  table.check td.cell.have { color: var(--ok); }
+  table.check td.cell.part { color: var(--warn); }
+  table.check td.cell.miss { color: var(--muted); font-weight: 400; }
+  table.check td.cell:hover, table.check td.cell:focus-visible { background: var(--off-bg); }
+  table.check .mine { background: var(--ok-bg); }
+  details > summary { padding: 6px 0; }
   .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   .row select, .row input[type=text] { font: inherit; padding: 6px 8px; border: 1px solid var(--rule); border-radius: 8px; background: transparent; color: inherit; min-width: 0; }
   .group .label { font: 600 .72rem/1 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
@@ -179,6 +194,7 @@
   h3.subh { grid-column: 1 / -1; margin: 10px 0 0; font: 600 .74rem/1 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding-top: 12px; border-top: 1px solid var(--rule); }
   h3.subh:first-child { border-top: 0; padding-top: 0; margin-top: 0; }
   .log-wrap.tall { max-height: 62vh; }
+  .log-wrap.check-wrap { max-height: none; }
   .brand .sub { display: inline-flex; align-items: center; gap: 8px; }
   .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--off); flex: 0 0 auto; }
   body[data-conn="on"] .dot { background: var(--ok); box-shadow: 0 0 0 4px var(--ok-bg); }
@@ -310,7 +326,7 @@
       <section class="panel" id="profilePanel">
         <h2>User profile <small>who uses this Cane · paired phones only</small></h2>
         <form class="settings" id="profileForm" onsubmit="return false">
-          <div class="field"><label for="pName">Name</label><input id="pName" type="text" maxlength="24" autocomplete="off"><span class="hint">Up to 24 letters. Record how it is said in Audio clips.</span></div>
+          <div class="field"><label for="pName">Name</label><input id="pName" type="text" maxlength="24" autocomplete="off"><span class="hint">Up to 24 letters. Record how it is said below (phrase “The user's name”).</span></div>
           <div class="field"><label for="pAge">Age</label><input id="pAge" type="number" min="0" max="120" placeholder="not given"><span class="hint">Years.</span></div>
           <div class="field"><label for="pGender">Gender</label><select id="pGender"><option value="-">Not given</option><option value="f">Female</option><option value="m">Male</option></select></div>
           <div class="field"><label for="pLang">Language</label><select id="pLang"><option value="en">English</option><option value="rw">Kinyarwanda</option><option value="fr">French</option></select><span class="hint">Of every phrase the Cane speaks.</span></div>
@@ -320,34 +336,49 @@
         <p class="note">The Cane speaks in this language and picks the recordings meant for this user: a child's version under the age above, else a woman's or man's version, else the one for everyone. Without a recording in this language it beeps. The profile is personal: only paired phones can read or change it, and it is never broadcast.</p>
       </section>
       <section class="panel" id="clipsPanel">
-        <h2>Audio clips <small>stored on the Cane, played in the headphones</small></h2>
-        <div class="group">
-          <span class="label">On the Cane</span>
-          <table class="clips"><tbody id="clipList"><tr><td>Connect to see the stored clips.</td></tr></tbody></table>
-          <div class="actions"><button id="clipStop" disabled>Stop playing</button></div>
-        </div>
-        <div class="group">
-          <span class="label">Add an English sample</span>
-          <div class="actions" id="sampleButtons"></div>
-        </div>
-        <div class="group">
-          <span class="label">Upload a recording (any audio file the phone can play)</span>
+        <h2>Voice recordings <small id="voiceSummary">stored on the Cane, played in the headphones</small></h2>
+        <div class="group recorder">
+          <span class="label">1 · What are you recording?</span>
           <div class="row">
-            <input type="file" id="clipFile" accept="audio/*">
             <label>Phrase <select id="clipKey"></select></label>
             <label>Language <select id="clipLang"><option value="en">English</option><option value="rw">Kinyarwanda</option><option value="fr">French</option></select></label>
             <label>For <select id="clipAud"><option value="a">Everyone</option><option value="f">Women</option><option value="m">Men</option><option value="c">Children</option></select></label>
             <input type="text" id="clipName" maxlength="16" placeholder="Name (up to 16 letters)" hidden>
-            <label>Slot <select id="clipSlot"></select></label>
-            <button id="clipUpload" disabled>Upload</button>
+          </div>
+          <p class="note" id="clipSay"></p>
+          <span class="label">2 · Record it, or choose a file</span>
+          <div class="row">
+            <button id="recBtn" class="rec" type="button">● Record</button>
+            <input type="file" id="clipFile" accept="audio/*">
+          </div>
+          <audio id="recPlay" controls hidden></audio>
+          <span class="label">3 · Send it to the Cane</span>
+          <div class="row">
+            <button id="clipUpload" class="primary" disabled>Upload to the Cane</button>
+            <span class="note" id="clipTarget"></span>
+          </div>
+          <div class="group" id="clipProgressBox" hidden>
+            <span class="label" id="clipProgressText">Uploading…</span>
+            <progress id="clipProgress" max="1" value="0"></progress>
           </div>
         </div>
-        <div class="group" id="clipProgressBox" hidden>
-          <span class="label" id="clipProgressText">Uploading…</span>
-          <progress id="clipProgress" max="1" value="0"></progress>
+        <div class="group">
+          <span class="label">Checklist · tap a phrase to record it</span>
+          <div class="log-wrap check-wrap"><table class="check"><thead><tr><th>Phrase</th><th data-lang="en">English</th><th data-lang="rw">Kinyarwanda</th><th data-lang="fr">French</th></tr></thead>
+            <tbody id="checklist"><tr><td colspan="4">Connect to see which phrases are recorded.</td></tr></tbody></table></div>
+          <p class="note">✓ recorded for everyone · ✓ W/M/C only for women, men or children · — missing (the Cane beeps instead). The user's language is highlighted.</p>
         </div>
-        <p class="note"><strong>Spoken alerts:</strong> choose the phrase, its language and who it is for; the Cane plays the one that fits its user profile. “Obstacle ahead” (new obstacle, then distance beeps), “Step down” (possible drop), “Cane fell”, “Hello” and the user's name (at start-up, before the result), “Cane ready” and “Near range only” (self-test, long press), “Low battery”, “Beacon nearby”. The name is recorded once and used in every language. Without a matching clip the Cane beeps as before. The same phrase is not repeated within 10 s. A very close object always uses the fast beeps.</p>
-        <p class="note">Clips are converted on the phone to speech quality (15.6 kHz, 8-bit) and checked after upload; up to 64 clips of up to 16 s each. Upload while the Cane is still: an upload pauses other sounds.</p>
+        <details class="group">
+          <summary>All recordings on the Cane <span class="note" id="clipCount"></span></summary>
+          <table class="clips"><tbody id="clipList"><tr><td>Connect to see the stored clips.</td></tr></tbody></table>
+          <div class="actions"><button id="clipStop" disabled>Stop playing</button></div>
+        </details>
+        <details class="group">
+          <summary>English samples</summary>
+          <div class="actions" id="sampleButtons"></div>
+          <p class="note">Ready-made English recordings, for testing.</p>
+        </details>
+        <p class="note">Recordings are trimmed of silence at both ends, converted on the phone to speech quality (15.6 kHz, 8-bit) and checked after upload: up to 64 recordings of up to 16 s. A new recording of the same phrase, language and audience replaces the old one. Upload while the Cane is still: an upload pauses other sounds. The same phrase is not repeated within 10 s, and a very close object always uses the fast beeps.</p>
       </section>
   </div>
 
@@ -725,11 +756,18 @@ async function toClip(arrayBuffer) {
   const ctx = new AudioContext();
   const audio = await ctx.decodeAudioData(arrayBuffer);
   ctx.close();
-  const seconds = Math.min(audio.duration, CLIP_MAX_S);
+  const seconds = Math.min(audio.duration, 60);
   const off = new OfflineAudioContext(1, Math.max(1, Math.ceil(seconds * CLIP_RATE)), CLIP_RATE);
   const src = off.createBufferSource(); src.buffer = audio; src.connect(off.destination); src.start();
-  const pcm = (await off.startRendering()).getChannelData(0);
+  let pcm = (await off.startRendering()).getChannelData(0);
   let peak = 0; for (const v of pcm) peak = Math.max(peak, Math.abs(v));
+  /* Trim silence (below 4 % of the peak) at both ends, keeping 80 ms. */
+  const quiet = peak * 0.04, pad = Math.round(0.08 * CLIP_RATE);
+  let a = 0, b = pcm.length - 1;
+  while (a < b && Math.abs(pcm[a]) < quiet) a++;
+  while (b > a && Math.abs(pcm[b]) < quiet) b--;
+  pcm = pcm.subarray(Math.max(0, a - pad), Math.min(pcm.length, b + pad + 1, Math.max(0, a - pad) + CLIP_MAX_S * CLIP_RATE));
+  if (pcm.length < CLIP_RATE * 0.15) throw new Error("the recording is silent or too short");
   const gain = peak > 0 ? 0.95 / peak : 1, out = new Uint8Array(pcm.length);
   for (let i = 0; i < pcm.length; i++) out[i] = ulaw(Math.round(pcm[i] * gain * 32767));
   return out;
@@ -807,50 +845,152 @@ function renderBeacons() {
 function renderClips() {
   const c = last.clips;
   if (!c || uploading) return;
-  const rows = (c.clips || []).map(([slot, name, len]) =>
+  const list = c.clips || [];
+  const rows = list.map(([slot, name, len]) =>
     `<tr class="${c.play === slot ? "playing" : ""}"><td class="n">${slot}</td><td>${clipLabel(name).replace(/[<>&]/g, "")}</td><td class="n">${(len / CLIP_RATE).toFixed(1)} s</td>` +
     `<td class="a"><button data-clip-play="${slot}">${c.play === slot ? "Playing…" : "Play"}</button> <button data-clip-del="${slot}">Delete</button></td></tr>`);
-  $("clipList").innerHTML = rows.join("") || "<tr><td>No clips yet: add a sample below.</td></tr>";
-  const sel = $("clipSlot"), keep = sel.value;
-  sel.innerHTML = `<option value="-1">first free</option>` + Array.from({ length: CLIP_SLOTS }, (_, i) => `<option value="${i}">${i}</option>`).join("");
-  sel.value = keep || "-1";
+  $("clipList").innerHTML = rows.join("") || "<tr><td>No recordings yet.</td></tr>";
+  $("clipCount").textContent = `${list.length} of ${CLIP_SLOTS}`;
+  renderChecklist();
+  clipTag();
 }
+
+/* ---- checklist: which phrase is recorded in which language ---- */
+const CHECK_KEYS = PHRASES.filter(([k]) => k);
+function clipsByTag() {
+  const m = new Map();
+  for (const [slot, name] of ((last.clips || {}).clips || [])) {
+    const t = /^([a-z0-9-]+)\.(en|rw|fr|xx)\.([afmc])$/i.exec(name);
+    if (t) m.set(`${t[1]}.${t[2]}.${t[3]}`.toLowerCase(), slot);
+    else { const l = SAMPLES.find(([, n]) => n.toLowerCase() === name.toLowerCase()); if (l && l[2]) m.set(`${l[2]}.en.a`, m.get(`${l[2]}.en.a`) ?? slot); }
+  }
+  return m;
+}
+function renderChecklist() {
+  if (!last.clips) return;
+  const have = clipsByTag(), mine = last.profile ? last.profile.lang : "";
+  document.querySelectorAll("table.check th[data-lang]").forEach((th) => th.classList.toggle("mine", th.dataset.lang === mine));
+  $("checklist").innerHTML = CHECK_KEYS.map(([k, label]) => {
+    const cells = ["en", "rw", "fr"].map((lang) => {
+      const l = k === "name" ? "xx" : lang;
+      const auds = ["a", "f", "m", "c"].filter((a) => have.has(`${k}.${l}.${a}`));
+      const cls = auds.includes("a") ? "have" : auds.length ? "part" : "miss";
+      const text = auds.includes("a") ? "✓" : auds.length ? "✓ " + auds.map((a) => ({ f: "W", m: "M", c: "C" })[a]).join("") : "—";
+      return `<td class="cell ${cls}${lang === mine ? " mine" : ""}" tabindex="0" data-k="${k}" data-l="${lang}" title="${label}, ${LANGS[lang]}">${text}</td>`;
+    }).join("");
+    return `<tr><td>${label}${k === "name" ? " <span class=\"note\">(any language)</span>" : ""}</td>${cells}</tr>`;
+  }).join("");
+  const n = CHECK_KEYS.length, done = (lang) => CHECK_KEYS.filter(([k]) => ["a", "f", "m", "c"].some((a) => have.has(`${k}.${k === "name" ? "xx" : lang}.${a}`))).length;
+  $("voiceSummary").textContent = `English ${done("en")}/${n} · Kinyarwanda ${done("rw")}/${n} · French ${done("fr")}/${n}`;
+}
+function pickCell(td) {
+  $("clipKey").value = td.dataset.k; $("clipLang").value = td.dataset.l;
+  clipTag();
+  $("clipKey").closest(".recorder").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+$("checklist").addEventListener("click", (e) => { const td = e.target.closest("td.cell"); if (td) pickCell(td); });
+$("checklist").addEventListener("keydown", (e) => { const td = e.target.closest("td.cell"); if (td && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); pickCell(td); } });
+
 $("clipList").addEventListener("click", async (e) => {
   const b = e.target.closest("button"); if (!b || !chars.clips || uploading) return;
   try {
     if (b.dataset.clipPlay) await clipsCmd(`play ${b.dataset.clipPlay}`);
-    if (b.dataset.clipDel) { await clipsCmd(`del ${b.dataset.clipDel}`); await new Promise((r) => setTimeout(r, 300)); }
+    if (b.dataset.clipDel) {
+      if (!confirm("Delete this recording from the Cane?")) return;
+      await clipsCmd(`del ${b.dataset.clipDel}`); await new Promise((r) => setTimeout(r, 300));
+    }
     last.clips = await clipsStatus(); renderClips();
   } catch (err) { showBanner("Clip command failed: " + explain(err), true); }
 });
 $("clipStop").addEventListener("click", () => chars.clips && clipsCmd("stop").catch((e) => showBanner(e.message, true)));
 $("sampleButtons").innerHTML = SAMPLES.map(([f, n, k]) => `<button data-sample="${f}" data-name="${n}" data-key="${k}" disabled>${n}</button>`).join("");
 $("clipKey").innerHTML = PHRASES.map(([k, n]) => `<option value="${k}">${n}</option>`).join("");
+
+/* What to say. French examples; for Kinyarwanda the meaning (say it naturally). */
+const SAY_FR = { hello: "Bonjour", ready: "Canne prête", limited: "Portée réduite", obstacle: "Obstacle devant",
+  drop: "Attention, marche", fell: "La canne est tombée", battery: "Batterie faible", beacon: "Balise à proximité",
+  left: "Tournez à gauche", right: "Tournez à droite" };
+/* The same name as the Cane already has: replace it in its slot. */
+function slotFor(name) {
+  const hit = ((last.clips || {}).clips || []).find(([, n]) => n.toLowerCase() === name.toLowerCase());
+  return hit ? hit[0] : freeSlot();
+}
 function clipTag() {
-  const k = $("clipKey").value;
+  const k = $("clipKey").value, lang = $("clipLang").value;
   $("clipName").hidden = !!k;
   $("clipLang").disabled = k === "name";
-  return k ? `${k}.${k === "name" ? "xx" : $("clipLang").value}.${$("clipAud").value}` : "";
+  const tag = k ? `${k}.${k === "name" ? "xx" : lang}.${$("clipAud").value}` : "";
+  const ph = PHRASES.find(([p]) => p === k);
+  $("clipSay").textContent = !k ? "Type a name for this recording." :
+    k === "name" ? "Say the user's name, as they like to hear it. One recording serves every language." :
+    lang === "fr" && SAY_FR[k] ? `Say, for example: “${SAY_FR[k]}”.` :
+    lang === "rw" ? `Say in Kinyarwanda what means “${ph[1]}”.` : `Say: “${ph[1].replace(" (greeting)", "")}”.`;
+  const name = tag || $("clipName").value;
+  const exists = name && ((last.clips || {}).clips || []).some(([, n]) => n.toLowerCase() === name.toLowerCase());
+  $("clipTarget").textContent = !last.clips ? "" : exists ? "Replaces the recording the Cane has for this." : "Adds a new recording.";
+  return tag;
 }
-$("clipKey").addEventListener("change", clipTag);
+for (const id of ["clipKey", "clipLang", "clipAud", "clipName"]) $(id).addEventListener("input", clipTag);
 clipTag();
+
+/* ---- recording from the microphone (needs https, as on the online console) ---- */
+let recorder = null, recBlob = null, recTimer = null;
+function setRecording(blob) {
+  recBlob = blob;
+  const a = $("recPlay");
+  if (a.src) URL.revokeObjectURL(a.src);
+  a.hidden = !blob; a.src = blob ? URL.createObjectURL(blob) : "";
+  if (blob) $("clipFile").value = "";
+}
+$("recBtn").addEventListener("click", async () => {
+  if (recorder) { recorder.stop(); return; }
+  if (!navigator.mediaDevices || !window.MediaRecorder) {
+    showBanner("This page cannot use the microphone here. Use the online console (https) in Chrome, or choose a file.", true); return;
+  }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+    const parts = [];
+    recorder = new MediaRecorder(stream);
+    recorder.ondataavailable = (e) => e.data.size && parts.push(e.data);
+    recorder.onstop = () => {
+      stream.getTracks().forEach((t) => t.stop());
+      clearInterval(recTimer); recorder = null;
+      $("recBtn").classList.remove("on"); $("recBtn").textContent = "● Record again";
+      setRecording(new Blob(parts, { type: parts[0] ? parts[0].type : "audio/webm" }));
+    };
+    setRecording(null);
+    recorder.start();
+    const t0 = Date.now();
+    $("recBtn").classList.add("on"); $("recBtn").textContent = `■ Stop (${CLIP_MAX_S} s)`;
+    recTimer = setInterval(() => {
+      const left = CLIP_MAX_S - Math.floor((Date.now() - t0) / 1000);
+      if (left <= 0) recorder && recorder.stop();
+      else $("recBtn").textContent = `■ Stop (${left} s)`;
+    }, 250);
+  } catch (e) { recorder = null; showBanner("Microphone not available: " + e.message, true); }
+});
+$("clipFile").addEventListener("change", () => { if ($("clipFile").files[0]) { setRecording(null); $("recBtn").textContent = "● Record"; } });
+
 $("sampleButtons").addEventListener("click", async (e) => {
   const b = e.target.closest("button"); if (!b || uploading) return;
   try {
     progress(`Converting ${b.dataset.name}…`, 0);
     const bytes = await toClip(await (await fetch(`samples/${b.dataset.sample}.wav`)).arrayBuffer());
-    await uploadClip(bytes, b.dataset.key ? `${b.dataset.key}.en.a` : b.dataset.name, freeSlot());
+    const name = b.dataset.key ? `${b.dataset.key}.en.a` : b.dataset.name;
+    await uploadClip(bytes, name, slotFor(name));
   } catch (err) { progress("Could not prepare the sample: " + err.message, 0); }
 });
 $("clipUpload").addEventListener("click", async () => {
-  const f = $("clipFile").files[0];
-  if (!f) { showBanner("Choose an audio file first.", true); return; }
+  const f = $("clipFile").files[0], src = recBlob || f;
+  if (!src) { showBanner("Record something or choose an audio file first.", true); return; }
+  const name = clipTag() || $("clipName").value.trim() || (f ? f.name.replace(/\.[^.]+$/, "") : "");
+  if (!name) { showBanner("Type a name for this recording.", true); return; }
   try {
-    progress(`Converting ${f.name}…`, 0);
-    const bytes = await toClip(await f.arrayBuffer());
-    const slot = Number($("clipSlot").value);
-    await uploadClip(bytes, clipTag() || $("clipName").value || f.name.replace(/\.[^.]+$/, ""), slot >= 0 ? slot : freeSlot());
-  } catch (err) { progress("Could not read that file: " + err.message, 0); }
+    progress("Converting…", 0);
+    const bytes = await toClip(await src.arrayBuffer());
+    await uploadClip(bytes, name, slotFor(name));
+    if (last.clips && last.clips.st === "done") { setRecording(null); $("clipFile").value = ""; $("recBtn").textContent = "● Record"; }
+  } catch (err) { progress("Could not read that recording: " + err.message, 0); }
 });
 
 /* ---- user profile (0f6d000d, 2.17.0): paired phones only ---- */
@@ -858,6 +998,7 @@ async function loadProfile() {
   if (!chars.profile) { $("pStatus").textContent = "This firmware has no user profile (needs 2.17.0 or newer)."; return; }
   try {
     const p = await readJson("profile");
+    last.profile = p; renderChecklist();
     $("pName").value = p.name; $("pAge").value = p.age || ""; $("pGender").value = p.gender;
     $("pLang").value = p.lang; $("pChild").value = p.child;
     $("pStatus").textContent = `Speaking ${LANGS[p.lang]}, recordings for ${AUDS[p.aud]}.`;
