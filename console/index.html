@@ -195,6 +195,8 @@
   h3.subh:first-child { border-top: 0; padding-top: 0; margin-top: 0; }
   .log-wrap.tall { max-height: 62vh; }
   .log-wrap.check-wrap { max-height: none; }
+  b.warn { color: var(--warn); }
+  #placesPanel td button { min-height: 36px; padding: 6px 10px; }
   .brand .sub { display: inline-flex; align-items: center; gap: 8px; }
   .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--off); flex: 0 0 auto; }
   body[data-conn="on"] .dot { background: var(--ok); box-shadow: 0 0 0 4px var(--ok-bg); }
@@ -379,6 +381,30 @@
           <p class="note">Ready-made English recordings, for testing.</p>
         </details>
         <p class="note">Recordings are trimmed of silence at both ends, converted on the phone to speech quality (15.6 kHz, 8-bit) and checked after upload: up to 64 recordings of up to 16 s. A new recording of the same phrase, language and audience replaces the old one. Upload while the Cane is still: an upload pauses other sounds. The same phrase is not repeated within 10 s, and a very close object always uses the fast beeps.</p>
+      </section>
+
+      <section class="panel" id="placesPanel">
+        <h2>Places <small>a message for each Beacon, after “Beacon nearby”</small></h2>
+        <div class="log-wrap check-wrap"><table>
+          <thead><tr><th>Beacon</th><th>Recorded on this Cane</th><th>Status</th><th></th></tr></thead>
+          <tbody id="places"><tr><td colspan="4">Connect to see the Beacons and their place messages.</td></tr></tbody>
+        </table></div>
+        <p class="note">To give a place its message: record it above (Phrase → “Place: …”) in each language. When a place's message changes, tap “Set up a Beacon”, then “The message changed”: every Cane then says only “Beacon nearby” there until it gets the new recording.</p>
+        <div class="actions"><button id="bConnect">Set up a Beacon…</button></div>
+        <div class="group recorder" id="bBox" hidden>
+          <span class="label" id="bTitle">Beacon</span>
+          <div class="row">
+            <label>Place name <input type="text" id="bPlace" maxlength="24" placeholder="e.g. Main entrance"></label>
+            <button id="bSavePlace" class="primary">Save name</button>
+          </div>
+          <div class="row">
+            <span class="note" id="bVer">Message version —</span>
+            <button id="bNewVer">The message changed</button>
+            <button id="bFind">Blink its light</button>
+            <button id="bClose">Disconnect</button>
+          </div>
+          <p class="note">Changing a Beacon needs this phone paired with it (passkey, default 123456). If it refuses, hold the Beacon's button for 5 seconds first.</p>
+        </div>
       </section>
   </div>
 
@@ -739,7 +765,7 @@ function clipLabel(name) {
   const m = /^([a-z0-9-]+)\.(en|rw|fr|xx)\.([afmc])$/i.exec(name);
   if (!m) return name;
   const ph = PHRASES.find(([k]) => k === m[1].toLowerCase());
-  const what = ph ? ph[1] : (m[1].toLowerCase().startsWith("b-") ? `Beacon …${m[1].slice(-6)} message` : m[1]);
+  const what = ph ? ph[1] : (m[1].toLowerCase().startsWith("b-") ? `Place: ${placeLabel(m[1].slice(2).toLowerCase())}` : m[1]);
   return `${what} · ${LANGS[m[2].toLowerCase()]} · ${AUDS[m[3].toLowerCase()]}`;
 }
 let uploading = false;
@@ -828,6 +854,7 @@ async function uploadClip(bytes, name, slot) {
 function renderBeacons() {
   const v = last.beacons, body = $("beacons");
   if (!v) return;
+  if (last.clips) { refreshKeyOptions(); renderPlaces(); }
   if (v.scan) { $("beaconSummary").textContent = `scanning failed (${v.scan})`; return; }
   $("beaconSummary").textContent = v.n ? `${v.n} nearby` : "none nearby";
   if (!v.b || !v.b.length) {
@@ -837,7 +864,7 @@ function renderBeacons() {
   body.innerHTML = v.b.map((b) => {
     const signal = `${b.avg} dBm` + (b.on ? "" : " (lost)");
     const temp = (b.t / 100).toFixed(1), press = (b.p / 10).toFixed(1);
-    return `<tr><td>…${b.id.slice(-6)}</td><td>${signal}</td><td>${b.age} s ago, ${b.pk} packets</td>` +
+    return `<tr><td>${placeLabel(b.id).replace(/[<>&]/g, "")}${b.ver ? ` <span class="note">v${b.ver}</span>` : ""}</td><td>${signal}</td><td>${b.age} s ago, ${b.pk} packets</td>` +
       `<td>${temp} °C, ${press} hPa, ${b.h} %, battery ${b.mv} mV${b.f & 1 ? ", button held" : ""}</td></tr>`;
   }).join("");
 }
@@ -851,9 +878,51 @@ function renderClips() {
     `<td class="a"><button data-clip-play="${slot}">${c.play === slot ? "Playing…" : "Play"}</button> <button data-clip-del="${slot}">Delete</button></td></tr>`);
   $("clipList").innerHTML = rows.join("") || "<tr><td>No recordings yet.</td></tr>";
   $("clipCount").textContent = `${list.length} of ${CLIP_SLOTS}`;
+  refreshKeyOptions();
   renderChecklist();
+  renderPlaces();
   clipTag();
 }
+
+/* ---- places: Beacon names (kept on this phone and on the Beacon) ---- */
+function placeNames() { try { return JSON.parse(localStorage.getItem("canePlaces") || "{}"); } catch { return {}; } }
+function setPlaceName(id, name) { const m = placeNames(); m[id] = name; try { localStorage.setItem("canePlaces", JSON.stringify(m)); } catch { /* private mode */ } }
+function placeLabel(id) { const n = placeNames()[id]; return n ? `${n} (…${id.slice(-6)})` : `Beacon …${id.slice(-6)}`; }
+/* Every Beacon the Cane knows of: heard now, versions stored, or recordings. */
+function knownBeacons() {
+  const ids = new Set();
+  const v = last.beacons || {};
+  (v.b || []).forEach((b) => ids.add(b.id));
+  (v.inst || []).forEach(([id]) => ids.add(id));
+  ((last.clips || {}).clips || []).forEach(([, n]) => { const m = /^b-([0-9a-f]{8})\./i.exec(n); if (m) ids.add(m[1].toLowerCase()); });
+  return [...ids].sort();
+}
+const placeKeys = () => knownBeacons().map((id) => [`b-${id}`, `Place: ${placeLabel(id)}`]);
+function refreshKeyOptions() {
+  const sel = $("clipKey"), keep = sel.value;
+  const opts = [...PHRASES.filter(([k]) => k), ...placeKeys(), ["", "Other (type a name)"]];
+  const html = opts.map(([k, n]) => `<option value="${k}">${n.replace(/[<>&]/g, "")}</option>`).join("");
+  if (sel.innerHTML !== html) { sel.innerHTML = html; sel.value = opts.some(([k]) => k === keep) ? keep : "hello"; }
+}
+function renderPlaces() {
+  const ids = knownBeacons(), v = last.beacons || {}, have = clipsByTag();
+  if (!ids.length) { $("places").innerHTML = '<tr><td colspan="4">No Beacon known yet: bring one near the Cane.</td></tr>'; return; }
+  $("places").innerHTML = ids.map((id) => {
+    const b = (v.b || []).find((x) => x.id === id), inst = ((v.inst || []).find(([x]) => x === id) || [])[1] || 0;
+    const ver = b ? b.ver : 0;
+    const langs = ["en", "rw", "fr"].filter((l) => ["a", "f", "m", "c"].some((a) => have.has(`b-${id}.${l}.${a}`)));
+    const status = !langs.length ? "no message yet" : ver && inst && ver !== inst ? `<b class="warn">outdated</b> <span class="note">(Beacon v${ver}, Cane v${inst})</span>`
+      : ver && !inst ? "recorded (version not set)" : "up to date";
+    const mark = langs.length && ver && ver !== inst ? `<button data-bver="${id}" data-v="${ver}" title="The recording on this Cane is still right">Still right</button>` : "";
+    return `<tr><td>${placeLabel(id).replace(/[<>&]/g, "")}${b && b.on ? "" : ' <span class="note">(not near)</span>'}</td>` +
+      `<td>${langs.map((l) => LANGS[l]).join(", ") || "—"}</td><td>${status}</td><td>${mark}</td></tr>`;
+  }).join("");
+}
+$("places").addEventListener("click", async (e) => {
+  const b = e.target.closest("button[data-bver]"); if (!b) return;
+  try { await clipsCmd(`bver ${b.dataset.bver} ${b.dataset.v}`); await new Promise((r) => setTimeout(r, 300)); last.beacons = await readJson("beacons"); renderPlaces(); showBanner("Saved: this Cane's recordings are for the current message."); }
+  catch (err) { showBanner("Not saved: " + explain(err), true); }
+});
 
 /* ---- checklist: which phrase is recorded in which language ---- */
 const CHECK_KEYS = PHRASES.filter(([k]) => k);
@@ -870,7 +939,9 @@ function renderChecklist() {
   if (!last.clips) return;
   const have = clipsByTag(), mine = last.profile ? last.profile.lang : "";
   document.querySelectorAll("table.check th[data-lang]").forEach((th) => th.classList.toggle("mine", th.dataset.lang === mine));
-  $("checklist").innerHTML = CHECK_KEYS.map(([k, label]) => {
+  const places = placeKeys();
+  $("checklist").innerHTML = [...CHECK_KEYS, ...(places.length ? [["-", ""]] : []), ...places].map(([k, label]) => {
+    if (k === "-") return '<tr><td colspan="4" class="note"><b>Places</b> · played after “Beacon nearby”</td></tr>';
     const cells = ["en", "rw", "fr"].map((lang) => {
       const l = k === "name" ? "xx" : lang;
       const auds = ["a", "f", "m", "c"].filter((a) => have.has(`${k}.${l}.${a}`));
@@ -878,7 +949,7 @@ function renderChecklist() {
       const text = auds.includes("a") ? "✓" : auds.length ? "✓ " + auds.map((a) => ({ f: "W", m: "M", c: "C" })[a]).join("") : "—";
       return `<td class="cell ${cls}${lang === mine ? " mine" : ""}" tabindex="0" data-k="${k}" data-l="${lang}" title="${label}, ${LANGS[lang]}">${text}</td>`;
     }).join("");
-    return `<tr><td>${label}${k === "name" ? " <span class=\"note\">(any language)</span>" : ""}</td>${cells}</tr>`;
+    return `<tr><td>${label.replace(/[<>&]/g, "")}${k === "name" ? " <span class=\"note\">(any language)</span>" : ""}</td>${cells}</tr>`;
   }).join("");
   const n = CHECK_KEYS.length, done = (lang) => CHECK_KEYS.filter(([k]) => ["a", "f", "m", "c"].some((a) => have.has(`${k}.${k === "name" ? "xx" : lang}.${a}`))).length;
   $("voiceSummary").textContent = `English ${done("en")}/${n} · Kinyarwanda ${done("rw")}/${n} · French ${done("fr")}/${n}`;
@@ -920,8 +991,9 @@ function clipTag() {
   $("clipName").hidden = !!k;
   $("clipLang").disabled = k === "name";
   const tag = k ? `${k}.${k === "name" ? "xx" : lang}.${$("clipAud").value}` : "";
-  const ph = PHRASES.find(([p]) => p === k);
+  const ph = PHRASES.find(([p]) => p === k) || [k, k];
   $("clipSay").textContent = !k ? "Type a name for this recording." :
+    k.startsWith("b-") ? `Say what this place is, in ${LANGS[lang]}, e.g. “Main entrance. Reception is on your right.” Up to 16 s.` :
     k === "name" ? "Say the user's name, as they like to hear it. One recording serves every language." :
     lang === "fr" && SAY_FR[k] ? `Say, for example: “${SAY_FR[k]}”.` :
     lang === "rw" ? `Say in Kinyarwanda what means “${ph[1]}”.` : `Say: “${ph[1].replace(" (greeting)", "")}”.`;
@@ -989,9 +1061,61 @@ $("clipUpload").addEventListener("click", async () => {
     progress("Converting…", 0);
     const bytes = await toClip(await src.arrayBuffer());
     await uploadClip(bytes, name, slotFor(name));
+    const place = /^b-([0-9a-f]{8})\./i.exec(name);
+    if (place && last.clips && last.clips.st === "done") {
+      const b = ((last.beacons || {}).b || []).find((x) => x.id === place[1].toLowerCase());
+      if (b && b.ver) await clipsCmd(`bver ${b.id} ${b.ver}`).catch(() => {});
+      last.beacons = await readJson("beacons").catch(() => last.beacons); renderPlaces();
+    }
     if (last.clips && last.clips.st === "done") { setRecording(null); $("clipFile").value = ""; $("recBtn").textContent = "● Record"; }
   } catch (err) { progress("Could not read that recording: " + err.message, 0); }
 });
+
+/* ---- setting up a Beacon (its own connection, service 0f6e0001) ---- */
+const B_SERVICE = "0f6e0001-1f2e-4a3b-9c5d-6e7f8091a2b3";
+const B_VIEW = "0f6e0002-1f2e-4a3b-9c5d-6e7f8091a2b3", B_CMD = "0f6e0003-1f2e-4a3b-9c5d-6e7f8091a2b3";
+let bDev = null, bChars = null, bInfo = null;
+async function bRead() {
+  bInfo = JSON.parse(dec.decode(await bChars.view.readValue()));
+  const id = bInfo.lr ? bInfo.lr.id : "";
+  $("bTitle").textContent = `Beacon …${id.slice(-6)} · firmware ${bInfo.fw}`;
+  if (bInfo.place !== undefined) { $("bPlace").value = bInfo.place; if (id && bInfo.place) setPlaceName(id, bInfo.place); }
+  $("bVer").textContent = bInfo.msgver ? `Message version ${bInfo.msgver}` : "This Beacon needs firmware 0.4.0 for place names.";
+  renderPlaces(); refreshKeyOptions(); renderChecklist();
+}
+async function bCommand(text) {
+  const before = bInfo.cmd ? bInfo.cmd.seq : -1;
+  await bChars.cmd.writeValueWithResponse(enc.encode(text));
+  for (let i = 0; i < 20; i++) {          /* the view refreshes within a second or two */
+    await new Promise((r) => setTimeout(r, 400));
+    await bRead();
+    if (bInfo.cmd && bInfo.cmd.seq !== before) return bInfo.cmd.result;
+  }
+  return 0;
+}
+$("bConnect").addEventListener("click", async () => {
+  try {
+    bDev = await navigator.bluetooth.requestDevice({ filters: [{ namePrefix: "E_NKONI_BEACON" }], optionalServices: [B_SERVICE] });
+    bDev.addEventListener("gattserverdisconnected", () => { $("bBox").hidden = true; bChars = null; });
+    const svc = await (await bDev.gatt.connect()).getPrimaryService(B_SERVICE);
+    bChars = { view: await svc.getCharacteristic(B_VIEW), cmd: await svc.getCharacteristic(B_CMD) };
+    $("bBox").hidden = false;
+    await bRead();
+  } catch (e) { if (e.name !== "NotFoundError") showBanner("Could not connect to the Beacon: " + e.message, true); }
+});
+$("bSavePlace").addEventListener("click", async () => {
+  let name = $("bPlace").value.trim().replace(/["\\\u0000-\u001f]/g, "");
+  while (enc.encode(name).length > 24) name = name.slice(0, -1);
+  try { const r = await bCommand(`place ${name}`); showBanner(r ? `Name not saved (${r}).` : "Place name saved on the Beacon.", !!r); }
+  catch (e) { showBanner("Name not saved: " + explain(e), true); }
+});
+$("bNewVer").addEventListener("click", async () => {
+  if (!confirm("Tell every Cane that this place's message changed? Canes will only say “Beacon nearby” here until they get the new recording.")) return;
+  try { const r = await bCommand("msgnew"); showBanner(r ? `Not changed (${r}).` : `Now version ${bInfo.msgver}. Record the new message and upload it to each Cane.`, !!r); }
+  catch (e) { showBanner("Not changed: " + explain(e), true); }
+});
+$("bFind").addEventListener("click", () => bChars && bChars.cmd.writeValueWithResponse(enc.encode("find")).catch((e) => showBanner(explain(e), true)));
+$("bClose").addEventListener("click", () => bDev && bDev.gatt.connected && bDev.gatt.disconnect());
 
 /* ---- user profile (0f6d000d, 2.17.0): paired phones only ---- */
 async function loadProfile() {
