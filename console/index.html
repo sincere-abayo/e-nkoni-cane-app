@@ -403,7 +403,7 @@
             <button id="bFind">Blink its light</button>
             <button id="bClose">Disconnect</button>
           </div>
-          <p class="note">Changing a Beacon needs this phone paired with it (passkey, default 123456). If it refuses, hold the Beacon's button for 5 seconds first.</p>
+          <p class="note"><strong>When Android asks for a PIN, type 123456 (all six digits)</strong> — the Beacon's passkey. A wrong PIN makes the Beacon blink fast and disconnect; just connect again and type 123456. If pairing is refused, hold the Beacon's button for 5 seconds (pairing then stays open 2 minutes).</p>
         </div>
       </section>
   </div>
@@ -1074,7 +1074,14 @@ $("clipUpload").addEventListener("click", async () => {
 /* ---- setting up a Beacon (its own connection, service 0f6e0001) ---- */
 const B_SERVICE = "0f6e0001-1f2e-4a3b-9c5d-6e7f8091a2b3";
 const B_VIEW = "0f6e0002-1f2e-4a3b-9c5d-6e7f8091a2b3", B_CMD = "0f6e0003-1f2e-4a3b-9c5d-6e7f8091a2b3";
-let bDev = null, bChars = null, bInfo = null;
+let bDev = null, bChars = null, bInfo = null, bClosing = false;
+/* Beacon writes need this phone paired with the Beacon (its own passkey). */
+function bExplain(e) {
+  const m = e && e.message ? e.message : String(e);
+  if (/authenticat|encrypt|insufficient|security|not paired|GATT operation failed|disconnect/i.test(m))
+    return `${m}. Pairing with the Beacon did not finish. Tap “Set up a Beacon…” again and, when Android asks for the PIN, type 123456 (six digits). If it is refused, hold the Beacon's button for 5 seconds first.`;
+  return m;
+}
 async function bRead() {
   bInfo = JSON.parse(dec.decode(await bChars.view.readValue()));
   const id = bInfo.lr ? bInfo.lr.id : "";
@@ -1096,26 +1103,30 @@ async function bCommand(text) {
 $("bConnect").addEventListener("click", async () => {
   try {
     bDev = await navigator.bluetooth.requestDevice({ filters: [{ namePrefix: "E_NKONI_BEACON" }], optionalServices: [B_SERVICE] });
-    bDev.addEventListener("gattserverdisconnected", () => { $("bBox").hidden = true; bChars = null; });
+    bClosing = false;
+    bDev.addEventListener("gattserverdisconnected", () => {
+      $("bBox").hidden = true; bChars = null;
+      if (!bClosing) showBanner("The Beacon disconnected. If it blinked fast, the PIN was wrong: tap “Set up a Beacon…” again and type 123456 (six digits).", true);
+    });
     const svc = await (await bDev.gatt.connect()).getPrimaryService(B_SERVICE);
     bChars = { view: await svc.getCharacteristic(B_VIEW), cmd: await svc.getCharacteristic(B_CMD) };
     $("bBox").hidden = false;
     await bRead();
-  } catch (e) { if (e.name !== "NotFoundError") showBanner("Could not connect to the Beacon: " + e.message, true); }
+  } catch (e) { if (e.name !== "NotFoundError") showBanner("Could not connect to the Beacon: " + bExplain(e), true); }
 });
 $("bSavePlace").addEventListener("click", async () => {
   let name = $("bPlace").value.trim().replace(/["\\\u0000-\u001f]/g, "");
   while (enc.encode(name).length > 24) name = name.slice(0, -1);
   try { const r = await bCommand(`place ${name}`); showBanner(r ? `Name not saved (${r}).` : "Place name saved on the Beacon.", !!r); }
-  catch (e) { showBanner("Name not saved: " + explain(e), true); }
+  catch (e) { showBanner("Name not saved: " + bExplain(e), true); }
 });
 $("bNewVer").addEventListener("click", async () => {
   if (!confirm("Tell every Cane that this place's message changed? Canes will only say “Beacon nearby” here until they get the new recording.")) return;
   try { const r = await bCommand("msgnew"); showBanner(r ? `Not changed (${r}).` : `Now version ${bInfo.msgver}. Record the new message and upload it to each Cane.`, !!r); }
-  catch (e) { showBanner("Not changed: " + explain(e), true); }
+  catch (e) { showBanner("Not changed: " + bExplain(e), true); }
 });
-$("bFind").addEventListener("click", () => bChars && bChars.cmd.writeValueWithResponse(enc.encode("find")).catch((e) => showBanner(explain(e), true)));
-$("bClose").addEventListener("click", () => bDev && bDev.gatt.connected && bDev.gatt.disconnect());
+$("bFind").addEventListener("click", () => bChars && bChars.cmd.writeValueWithResponse(enc.encode("find")).catch((e) => showBanner(bExplain(e), true)));
+$("bClose").addEventListener("click", () => { bClosing = true; if (bDev && bDev.gatt.connected) bDev.gatt.disconnect(); });
 
 /* ---- user profile (0f6d000d, 2.17.0): paired phones only ---- */
 async function loadProfile() {
