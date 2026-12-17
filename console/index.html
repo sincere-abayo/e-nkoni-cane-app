@@ -403,6 +403,10 @@
             <button id="bFind">Blink its light</button>
             <button id="bClose">Disconnect</button>
           </div>
+          <div class="row">
+            <span class="note" id="bPaired">Paired devices —</span>
+            <button id="bForgetOthers">Forget other paired devices</button>
+          </div>
           <p class="note"><strong>When Android asks for a PIN, type 123456 (all six digits)</strong> — the Beacon's passkey. A wrong PIN makes the Beacon blink fast and disconnect; just connect again and type 123456. If pairing is refused, hold the Beacon's button for 5 seconds (pairing then stays open 2 minutes).</p>
         </div>
       </section>
@@ -1088,6 +1092,9 @@ async function bRead() {
   $("bTitle").textContent = `Beacon …${id.slice(-6)} · firmware ${bInfo.fw}`;
   if (bInfo.place !== undefined) { $("bPlace").value = bInfo.place; if (id && bInfo.place) setPlaceName(id, bInfo.place); }
   $("bVer").textContent = bInfo.msgver ? `Message version ${bInfo.msgver}` : "This Beacon needs firmware 0.4.0 for place names.";
+  const n = bInfo.paired;
+  $("bPaired").textContent = n === undefined ? "Paired devices —" :
+    `${n} paired device${n === 1 ? "" : "s"}${n > 1 ? " (this phone and others)" : ""}`;
   renderPlaces(); refreshKeyOptions(); renderChecklist();
 }
 async function bCommand(text) {
@@ -1124,6 +1131,16 @@ $("bNewVer").addEventListener("click", async () => {
   if (!confirm("Tell every Cane that this place's message changed? Canes will only say “Beacon nearby” here until they get the new recording.")) return;
   try { const r = await bCommand("msgnew"); showBanner(r ? `Not changed (${r}).` : `Now version ${bInfo.msgver}. Record the new message and upload it to each Cane.`, !!r); }
   catch (e) { showBanner("Not changed: " + bExplain(e), true); }
+});
+$("bForgetOthers").addEventListener("click", async () => {
+  const [ma, mi, pa] = String(bInfo.fw || "0").split(".").map(Number);
+  if ((ma || 0) * 1e6 + (mi || 0) * 1e3 + (pa || 0) < 4001) { showBanner("This needs Beacon firmware 0.4.1 or newer.", true); return; }
+  if (!confirm("Forget every other phone or laptop paired with this Beacon? Only this phone stays paired. Others will need a 5-second button hold to pair again.")) return;
+  try {
+    const r = await bCommand("forgetothers");
+    showBanner(r ? `Nothing was forgotten (${r}). This phone must be paired with the Beacon first.` :
+      `Done. ${bInfo.paired} paired device${bInfo.paired === 1 ? "" : "s"} left: this phone.`, !!r);
+  } catch (e) { showBanner("Nothing was forgotten: " + bExplain(e), true); }
 });
 $("bFind").addEventListener("click", () => bChars && bChars.cmd.writeValueWithResponse(enc.encode("find")).catch((e) => showBanner(bExplain(e), true)));
 $("bClose").addEventListener("click", () => { bClosing = true; if (bDev && bDev.gatt.connected) bDev.gatt.disconnect(); });
